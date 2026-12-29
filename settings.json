@@ -1,0 +1,5 @@
+{
+  "event_name": "Tech Fest 2027",
+  "activities": ["Robotics", "Hackathon", "Project exhibition", "Gaming"],
+  "max_seconds": 120
+}

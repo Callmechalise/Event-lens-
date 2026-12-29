@@ -1,0 +1,213 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Leave a review</title>
+<style>
+  body { font: 1.4rem/1.5 system-ui, sans-serif; max-width: 44rem; margin: 0 auto; padding: 2rem 1rem; color: #1a1a1a; background: #fff; }
+  fieldset { border: 0; padding: 0; margin: 0 0 1.5rem; }
+  legend, h2 { font-size: 1.6rem; font-weight: 600; margin: 0 0 .5rem; }
+  label { display: block; padding: .6rem 1rem; margin: .4rem 0; border: 2px solid #767676; border-radius: .5rem; cursor: pointer; }
+  label:has(:checked) { border-color: #0b57d0; background: #e8f0fe; }
+  input[type=radio] { width: 1.3rem; height: 1.3rem; }
+  button { font: inherit; padding: .8rem 1.6rem; margin: .4rem .4rem .4rem 0; border: 2px solid #0b57d0; border-radius: .5rem; background: #fff; color: #0b57d0; cursor: pointer; }
+  button.main { background: #0b57d0; color: #fff; }
+  button:disabled { opacity: .5; cursor: default; }
+  :focus-visible { outline: 4px solid #f9ab00; outline-offset: 2px; }
+  h2:focus { outline: none; }
+  #rating { display: flex; flex-wrap: wrap; gap: .5rem; }
+  #rating label { padding: .5rem .6rem; margin: 0; }
+  input[type=text] { font: inherit; width: 100%; box-sizing: border-box; padding: .5rem; margin-top: .3rem; }
+  label.name { border: 0; padding: 0; margin: 0 0 1.5rem; }
+  meter { width: 100%; height: 2rem; }
+  #quiet { color: #b3261e; font-weight: 600; min-height: 1.5em; }
+  audio { width: 100%; margin: 1rem 0; }
+  #error { color: #b3261e; font-weight: 600; }
+  #time { font-size: 3rem; font-variant-numeric: tabular-nums; }
+</style>
+</head>
+<body>
+<h1 id="event"></h1>
+
+<form id="start" autocomplete="off">
+  <fieldset>
+    <legend>What is your review about?</legend>
+    <div id="activities"></div>
+  </fieldset>
+  <fieldset>
+    <legend>Rating (optional)</legend>
+    <div id="rating">
+      <label><input type="radio" name="rating" value="" checked> No rating</label>
+      <label><input type="radio" name="rating" value="1" aria-label="1 out of 5"> 1 ★</label>
+      <label><input type="radio" name="rating" value="2" aria-label="2 out of 5"> 2 ★</label>
+      <label><input type="radio" name="rating" value="3" aria-label="3 out of 5"> 3 ★</label>
+      <label><input type="radio" name="rating" value="4" aria-label="4 out of 5"> 4 ★</label>
+      <label><input type="radio" name="rating" value="5" aria-label="5 out of 5"> 5 ★</label>
+    </div>
+  </fieldset>
+  <label class="name">Name (optional, stays on this laptop)
+    <input type="text" name="name" maxlength="80">
+  </label>
+  <p>Your voice will be recorded. AI turns it into text and uses it to write a report about the fest.</p>
+  <button class="main" id="record">Start recording</button>
+</form>
+
+<section id="recording" hidden>
+  <h2 tabindex="-1">Recording. Speak now.</h2>
+  <p><span id="time"></span> left</p>
+  <meter id="level" max="0.3" aria-label="Sound level"></meter>
+  <p id="quiet" role="status"></p>
+  <button class="main" id="stop">Stop</button>
+</section>
+
+<section id="review" hidden>
+  <h2 tabindex="-1">Listen back, then send</h2>
+  <audio id="player" controls></audio>
+  <button class="main" id="send">Send</button>
+  <button id="again">Record again</button>
+  <button id="cancel">Cancel</button>
+</section>
+
+<section id="thanks" hidden>
+  <h2 tabindex="-1">Thank you! Your review is saved.</h2>
+</section>
+
+<p id="error" role="alert"></p>
+
+<script>
+const $ = id => document.getElementById(id);
+const IDLE_MS = 120_000, THANKS_MS = 5_000, QUIET_MS = 3_000;
+// Loudness (RMS) that counts as speech. Check it with the real microphone in a noisy room.
+const SPEECH_LEVEL = 0.01;
+let settings, recorder, blob, key, idleTimer;
+
+function show(id) {
+  for (const s of ["start", "recording", "review", "thanks"]) $(s).hidden = s !== id;
+  $("error").textContent = "";
+  $(id).querySelector("h2")?.focus();
+}
+
+function clearRecording() {
+  clearTimeout(idleTimer);
+  blob = key = null;
+  $("player").pause();
+  if ($("player").src) URL.revokeObjectURL($("player").src);
+  $("player").removeAttribute("src");
+  $("player").load();
+}
+
+function reset() {
+  clearRecording();
+  $("start").reset();
+  show("start");
+}
+
+// A visitor who walks away must not leave their recording for the next one.
+function restartIdle() {
+  clearTimeout(idleTimer);
+  if (blob) idleTimer = setTimeout(reset, IDLE_MS);
+}
+for (const e of ["pointerdown", "keydown"]) $("review").addEventListener(e, restartIdle);
+$("player").addEventListener("timeupdate", restartIdle);
+
+async function record() {
+  $("record").disabled = $("again").disabled = true;
+  try {
+    const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+    clearRecording();
+    const chunks = [];
+    recorder = new MediaRecorder(stream);
+    recorder.ondataavailable = e => chunks.push(e.data);
+    const sound = new AudioContext(), analyser = sound.createAnalyser();
+    sound.createMediaStreamSource(stream).connect(analyser);
+    const samples = new Float32Array(analyser.fftSize);
+    let heard = Date.now();
+    const listen = () => {
+      analyser.getFloatTimeDomainData(samples);
+      const level = Math.sqrt(samples.reduce((sum, x) => sum + x * x, 0) / samples.length);
+      $("level").value = level;
+      if (level > SPEECH_LEVEL) heard = Date.now();
+      const warning = Date.now() - heard > QUIET_MS ? "We can't hear you. Hold the microphone closer." : "";
+      if ($("quiet").textContent !== warning) $("quiet").textContent = warning;
+    };
+    const end = Date.now() + settings.max_seconds * 1000;
+    const tick = () => {
+      const left = Math.max(0, Math.ceil((end - Date.now()) / 1000));
+      $("time").textContent = `${Math.floor(left / 60)}:${String(left % 60).padStart(2, "0")}`;
+      if (!left) stop();
+      listen();
+    };
+    const timer = setInterval(tick, 100);
+    recorder.onstop = () => {
+      clearInterval(timer);
+      sound.close();
+      stream.getTracks().forEach(t => t.stop());
+      blob = new Blob(chunks, { type: recorder.mimeType });
+      if (!blob.size) {
+        clearRecording();
+        show("start");
+        $("error").textContent = "Nothing was recorded. Please try again.";
+        return;
+      }
+      key = crypto.randomUUID();
+      $("player").src = URL.createObjectURL(blob);
+      show("review");
+      restartIdle();
+    };
+    recorder.start();
+    show("recording");
+    tick();
+  } catch (e) {
+    $("error").textContent = e.name === "NotAllowedError"
+      ? "The microphone is blocked. Allow it in the browser's address bar, then try again."
+      : "The microphone is not working. Check that it is plugged in, then try again.";
+  } finally {
+    $("record").disabled = $("again").disabled = false;
+  }
+}
+
+function stop() {
+  if (recorder.state !== "inactive") recorder.stop();
+}
+
+async function send() {
+  clearTimeout(idleTimer);
+  const buttons = $("review").querySelectorAll("button");
+  buttons.forEach(b => b.disabled = true);
+  $("error").textContent = "";
+  const form = new FormData($("start"));
+  form.append("key", key);
+  form.append("audio", blob, "review.webm");
+  try {
+    const reply = await fetch("/api/reviews", { method: "POST", body: form, signal: AbortSignal.timeout(30_000) });
+    if (!reply.ok) throw new Error(reply.status);
+    clearRecording();
+    show("thanks");
+    setTimeout(reset, THANKS_MS);
+  } catch {
+    $("error").textContent = "Your review is not saved yet. Please press Send again.";
+  } finally {
+    buttons.forEach(b => b.disabled = false);
+  }
+}
+
+$("start").onsubmit = e => { e.preventDefault(); record(); };
+$("stop").onclick = stop;
+$("again").onclick = record;
+$("cancel").onclick = reset;
+$("send").onclick = send;
+
+fetch("/api/settings").then(r => r.json()).then(s => {
+  settings = s;
+  $("event").textContent = s.event_name;
+  for (const name of s.activities) {
+    const label = document.createElement("label"), input = document.createElement("input");
+    Object.assign(input, { type: "radio", name: "activity", value: name, required: true });
+    label.append(input, " ", name);
+    $("activities").append(label);
+  }
+}).catch(() => { $("record").disabled = true; $("error").textContent = "The app is not running. Start it, then reload this page."; });
+</script>
+</body>
+</html>

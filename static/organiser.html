@@ -1,0 +1,113 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Reviews</title>
+<style>
+  body { font: 1rem/1.5 system-ui, sans-serif; max-width: 50rem; margin: 0 auto; padding: 1.5rem 1rem; color: #1a1a1a; background: #fff; }
+  article { border: 1px solid #767676; border-radius: .5rem; padding: 1rem; margin: 1rem 0; }
+  h2 { font-size: 1.1rem; margin: 0; }
+  audio { width: 100%; margin: .5rem 0; }
+  textarea { font: inherit; width: 100%; box-sizing: border-box; min-height: 4.5rem; field-sizing: content; }
+  button { font: inherit; padding: .4rem 1rem; margin: .5rem .3rem 0 0; }
+  .failed .status, #error { color: #b3261e; font-weight: 600; }
+  :focus-visible { outline: 3px solid #f9ab00; outline-offset: 2px; }
+</style>
+</head>
+<body>
+<h1>Reviews</h1>
+<p><a href="/report">AI report</a> | <a href="/api/reviews.csv">Download as spreadsheet (CSV)</a></p>
+<p id="count" role="status"></p>
+<p id="error" role="alert"></p>
+<main id="list"></main>
+
+<template id="card">
+  <article>
+    <h2></h2>
+    <p class="status"></p>
+    <audio controls preload="none"></audio>
+    <textarea></textarea>
+    <button class="save" disabled>Save text</button>
+    <button class="retry" hidden>Try speech to text again</button>
+    <button class="delete">Delete</button>
+  </article>
+</template>
+
+<script>
+const $ = id => document.getElementById(id);
+const STATUS = { pending: "Waiting for speech to text", failed: "Speech to text failed", silent: "No speech heard. Left out of the report." };
+const cards = new Map();
+
+async function call(method, path, body) {
+  const reply = await fetch(path, {
+    method,
+    headers: body && { "Content-Type": "application/json" },
+    body: body && JSON.stringify(body),
+  });
+  if (!reply.ok) throw new Error((await reply.json().catch(() => ({}))).detail || "Something went wrong.");
+  return reply.json();
+}
+
+async function act(work) {
+  try {
+    await work();
+    $("error").textContent = "";
+    await refresh();
+  } catch (e) {
+    $("error").textContent = e instanceof TypeError ? "The app is not running." : e.message;
+  }
+}
+
+function addCard(id) {
+  const el = $("card").content.cloneNode(true).firstElementChild;
+  const card = { el, saved: "", text: el.querySelector("textarea"), save: el.querySelector(".save") };
+  const path = `/api/reviews/${id}`;
+  el.querySelector("audio").src = `${path}/audio`;
+  card.text.setAttribute("aria-label", `Text of review ${id}`);
+  card.text.oninput = () => card.save.disabled = card.text.value === card.saved;
+  card.save.onclick = () => act(async () => {
+    const text = card.text.value;
+    await call("PUT", path, { text });
+    card.saved = text;
+  });
+  el.querySelector(".retry").onclick = () => act(() => call("POST", `${path}/retry`));
+  el.querySelector(".delete").onclick = () => {
+    if (confirm(`Delete review ${id} and its recording? This cannot be undone.`)) act(() => call("DELETE", path));
+  };
+  $("list").prepend(el);
+  cards.set(id, card);
+  return card;
+}
+
+async function refresh() {
+  const [reviews, stats] = await Promise.all([call("GET", "/api/reviews"), call("GET", "/api/stats")]);
+  const day = d => new Date(d + "T00:00").toLocaleDateString("en-GB", { day: "numeric", month: "short" });
+  const summary = [
+    stats.total === 1 ? "1 review" : `${stats.total} reviews`,
+    stats.average_rating === null ? "no ratings yet" : `average rating ${stats.average_rating.toFixed(1)} of 5`,
+    ...stats.days.map(d => `${day(d.date)}: ${d.count}`),
+  ].join(" | ");
+  if ($("count").textContent !== summary) $("count").textContent = summary;
+  const ids = new Set(reviews.map(r => r.id));
+  for (const [id, card] of cards) if (!ids.has(id)) { card.el.remove(); cards.delete(id); }
+  for (const r of reviews.reverse()) {
+    const card = cards.get(r.id) ?? addCard(r.id), text = r.text ?? "";
+    const when = new Date(r.created_at).toLocaleString("en-GB", { dateStyle: "medium", timeStyle: "short" });
+    card.el.className = r.status;
+    card.el.querySelector("h2").textContent = [`${r.id}. ${r.activity}`, when, r.rating && `${r.rating} ★`, r.name].filter(Boolean).join(", ");
+    card.el.querySelector(".status").textContent = STATUS[r.status] ?? "";
+    card.el.querySelector(".retry").hidden = r.status !== "failed";
+    // Leave the box alone while the organiser has unsaved changes in it.
+    if (card.text.value === card.saved && card.saved !== text) card.text.value = text;
+    card.saved = text;
+    card.save.disabled = card.text.value === card.saved;
+  }
+}
+
+const poll = () => refresh().catch(() => $("count").textContent = "The app is not running.");
+poll();
+setInterval(poll, 5000);
+</script>
+</body>
+</html>

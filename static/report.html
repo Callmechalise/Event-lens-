@@ -1,0 +1,199 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Report</title>
+<style>
+  body { font: 1.05rem/1.6 system-ui, sans-serif; max-width: 46rem; margin: 0 auto; padding: 1.5rem 1rem; color: #1a1a1a; background: #fff; overflow-wrap: anywhere; }
+  h2 { margin: 2rem 0 .5rem; break-after: avoid; }
+  li, main p { break-inside: avoid; }
+  li { margin: .6rem 0; }
+  .links { font-size: .85em; color: #555; }
+  a { color: #0b57d0; }
+  .reviews > div { margin: .8rem 0; break-inside: avoid; }
+  .reviews > div:target { background: #fff4d6; }
+  h3 { margin: 1.2rem 0 .2rem; font-size: 1.05rem; break-after: avoid; }
+  blockquote { margin: .8rem 0; padding-left: 1rem; border-left: 3px solid #767676; break-inside: avoid; }
+  table { width: 100%; border-collapse: collapse; break-inside: avoid; }
+  caption { text-align: left; font-weight: 600; padding: .8rem 0 .3rem; }
+  th { font-weight: 400; text-align: left; width: 11rem; padding: .2rem .8rem .2rem 0; }
+  td { border-left: 1px solid #767676; padding: .2rem 0; }
+  .bar { display: inline-block; height: 18px; background: #257de0; border-radius: 0 4px 4px 0; vertical-align: middle; margin-right: .5rem; print-color-adjust: exact; -webkit-print-color-adjust: exact; }
+  textarea { font: inherit; width: 100%; box-sizing: border-box; }
+  button { font: inherit; padding: .5rem 1.2rem; margin: 0 .3rem .5rem 0; }
+  .error { color: #b3261e; font-weight: 600; }
+  :focus-visible { outline: 3px solid #f9ab00; outline-offset: 2px; }
+  @page { margin: 18mm; }
+  @media print {
+    .screen { display: none; }
+    body { font-size: 11pt; max-width: none; padding: 0; }
+  }
+</style>
+</head>
+<body>
+<div class="screen">
+  <p><a href="/organiser">Back to reviews</a></p>
+  <button id="make">Make report</button>
+  <button id="print" hidden>Print or save as PDF</button>
+  <p id="status" role="status"></p>
+  <p id="error" class="error" role="alert"></p>
+</div>
+<form id="ask" class="screen">
+  <h2><label for="question">Ask about the reviews</label></h2>
+  <textarea id="question" rows="2" maxlength="500" required></textarea>
+  <button id="send">Ask</button>
+  <p id="ask-status" role="status"></p>
+  <p id="ask-error" class="error" role="alert"></p>
+  <ul id="answer"></ul>
+  <div id="answer-reviews" class="reviews"></div>
+</form>
+<main id="report" hidden>
+  <h1 id="title"></h1>
+  <p id="about"></p>
+  <h2>How the event went</h2>
+  <div id="overall"></div>
+  <h2>Mood and topics</h2>
+  <table id="moods"><caption>How visitors felt (number of reviews)</caption></table>
+  <table id="topics"><caption>What visitors talked about (a review can be in several topics)</caption></table>
+  <h2>What went well</h2>
+  <ul id="went_well"></ul>
+  <h2>What to improve</h2>
+  <ul id="to_improve"></ul>
+  <h2>Suggestions for next year</h2>
+  <ul id="suggestions"></ul>
+  <h2>In visitors' words</h2>
+  <div id="quotes"></div>
+  <h2>Each activity</h2>
+  <div id="activities"></div>
+  <h2>Day by day</h2>
+  <p id="days"></p>
+  <ul id="day_changes"></ul>
+  <h2>Reviews behind this report</h2>
+  <div id="reviews" class="reviews"></div>
+</main>
+
+<script>
+const $ = id => document.getElementById(id);
+const date = (s, opts) => new Date(s).toLocaleString("en-GB", opts);
+const plural = (n, word) => `${n} ${word}${n === 1 ? "" : "s"}`;
+
+function add(parent, tag, text = "", props = {}) {
+  const el = Object.assign(document.createElement(tag), props);
+  el.textContent = text;
+  parent.append(el);
+  return el;
+}
+
+function addPoint(parent, tag, point, reviews, prefix = "r") {
+  const kept = new Set(reviews.map(x => x.id));
+  const el = add(parent, tag, point.text + " ");
+  const links = add(el, "span", `(${plural(point.review_ids.length, "review")}: `, { className: "links" });
+  point.review_ids.forEach((id, i) => {
+    if (i) links.append(", ");
+    if (kept.has(id)) add(links, "a", id, { href: `#${prefix}${id}` });
+    else links.append(`${id} [deleted]`);
+  });
+  links.append(")");
+}
+
+function addReviews(parent, reviews, prefix = "r") {
+  for (const x of reviews) {
+    const div = add(parent, "div", "", { id: `${prefix}${x.id}` });
+    add(div, "strong", `${x.id}. ${x.activity}, ${date(x.created_at, { dateStyle: "medium" })}`);
+    add(div, "div", x.text);
+  }
+}
+
+function addBars(table, rows, total) {
+  table.querySelector("tbody")?.remove();
+  const body = add(table, "tbody");
+  for (const { name, count } of rows) {
+    const tr = add(body, "tr");
+    add(tr, "th", name[0].toUpperCase() + name.slice(1), { scope: "row" });
+    const td = add(tr, "td");
+    if (count) add(td, "span", "", { className: "bar" }).style.width = `${85 * count / total}%`;
+    td.append(count);
+  }
+  table.hidden = !rows.length;
+}
+
+async function post(url, body) {
+  const reply = await fetch(url, {
+    method: "POST",
+    headers: body && { "Content-Type": "application/json" },
+    body: body && JSON.stringify(body),
+  });
+  if (!reply.ok) throw new Error((await reply.json().catch(() => ({}))).detail || "Something went wrong.");
+  return reply.json();
+}
+
+const problem = e => e instanceof TypeError ? "The app is not running." : e.message;
+
+async function load() {
+  const [r, settings] = await Promise.all(["/api/report", "/api/settings"].map(u => fetch(u).then(x => x.json())));
+  if (!r) return;
+  $("title").textContent = `${settings.event_name}: visitor feedback report`;
+  $("about").textContent = `Made by AI on ${date(r.created_at, { dateStyle: "long", timeStyle: "short" })} from ${plural(r.used, "review")}.`
+    + (r.left_out ? ` ${plural(r.left_out, "review")} without text left out.` : "");
+  const c = r.content;
+  for (const id of ["overall", "went_well", "to_improve", "suggestions", "quotes", "activities", "day_changes", "reviews"]) $(id).replaceChildren();
+  for (const p of c.overall) addPoint($("overall"), "p", p, r.reviews);
+  addBars($("moods"), c.moods, r.used);
+  addBars($("topics"), c.topics, r.used);
+  for (const id of ["went_well", "to_improve", "suggestions"]) {
+    for (const p of c[id]) addPoint($(id), "li", p, r.reviews);
+    if (!c[id].length) add($(id), "li", "The reviews did not mention anything here.");
+  }
+  for (const q of c.quotes) addPoint($("quotes"), "blockquote", { text: `“${q.quote}”`, review_ids: [q.review_id] }, r.reviews);
+  if (!c.quotes.length) add($("quotes"), "p", "No quotes to show.");
+  for (const a of c.activities) {
+    add($("activities"), "h3", a.activity);
+    if (a.summary) addPoint($("activities"), "p", a.summary, r.reviews);
+    else add($("activities"), "p", a.count ? `${plural(a.count, "review")}, but no summary was made.` : "No reviews.");
+  }
+  $("days").textContent = c.days.map(d => `${date(d.date, { dateStyle: "medium" })}: ${plural(d.count, "review")}`).join(". ") + "."
+    + (c.days.length < 2 ? " Only one day has reviews, so there is nothing to compare." : "");
+  for (const p of c.day_changes) addPoint($("day_changes"), "li", p, r.reviews);
+  addReviews($("reviews"), r.reviews);
+  $("report").hidden = $("print").hidden = false;
+  $("make").textContent = "Make a new report";
+}
+
+$("make").onclick = async () => {
+  $("make").disabled = true;
+  $("error").textContent = "";
+  $("status").textContent = "Making the report. This can take a few minutes. Keep this page open.";
+  try {
+    await post("/api/report");
+    await load();
+  } catch (e) {
+    $("error").textContent = problem(e);
+  } finally {
+    $("status").textContent = "";
+    $("make").disabled = false;
+  }
+};
+$("ask").onsubmit = async event => {
+  event.preventDefault();
+  $("send").disabled = true;
+  $("ask-error").textContent = "";
+  for (const id of ["answer", "answer-reviews"]) $(id).replaceChildren();
+  $("ask-status").textContent = "Reading all the reviews. This can take a minute.";
+  try {
+    const { points, reviews } = await post("/api/ask", { question: $("question").value });
+    for (const p of points) addPoint($("answer"), "li", p, reviews, "a");
+    addReviews($("answer-reviews"), reviews, "a");
+    $("ask-status").textContent = points.length ? "" : "The reviews do not answer this question.";
+  } catch (e) {
+    $("ask-status").textContent = "";
+    $("ask-error").textContent = problem(e);
+  } finally {
+    $("send").disabled = false;
+  }
+};
+$("print").onclick = () => print();
+load().catch(() => $("error").textContent = "The app is not running.");
+</script>
+</body>
+</html>
