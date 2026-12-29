@@ -4,7 +4,7 @@ Type the commands in PowerShell, in the project folder.
 
 ## Start
 
-1. If you want a password on the organiser pages, set it first: `$env:ORGANISER_PASSWORD = "choose-one"`. It lasts until this window closes.
+1. Once per laptop: copy `.env.example` to `.env`, open it with `notepad .env`, and fill in the API key. You can also set a password for the organiser pages there.
 2. Run `python app.py`. The booth opens in the browser at http://localhost:8000.
 3. Keep the PowerShell window open. Closing it stops the app.
 
@@ -18,7 +18,7 @@ If the app or laptop stops, start it again the same way. Sent reviews are kept, 
 2. Copy the whole `data` folder to the USB drive, into a new folder named with the date. It holds the database and all recordings.
 3. Start the app again and check that the number of reviews is the same as before.
 
-The `data` folder contains voices and names, so keep the USB drive safe.
+The `data` folder contains voices and names, so keep the USB drive safe. The `.env` file is not in the backup. Never copy it to a shared drive.
 
 ## Restore
 

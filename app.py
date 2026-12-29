@@ -25,7 +25,6 @@ from report import ReportError, answer_question, is_real_quote, make_report
 ROOT = Path(__file__).parent
 DATA = ROOT / "data"
 MODEL = ROOT / "models" / "small.en"
-PASSWORD = os.environ.get("ORGANISER_PASSWORD", "")
 log = logging.getLogger("uvicorn.error")
 wake = threading.Event()
 report_lock = threading.Lock()
@@ -38,7 +37,20 @@ def load_settings(path):
     return settings
 
 
+def load_env(path):
+    """Read NAME=value lines. A variable that is already set in the environment wins."""
+    if not path.exists():
+        return
+    for line in path.read_text(encoding="utf-8-sig").splitlines():
+        name, _, value = line.partition("=")
+        value = value.strip().strip("\"'")
+        if value and not name.lstrip().startswith("#"):
+            os.environ.setdefault(name.strip(), value)
+
+
 SETTINGS = load_settings(ROOT / "settings.json")
+load_env(ROOT / ".env")
+PASSWORD = os.environ.get("ORGANISER_PASSWORD", "")
 
 
 @contextmanager

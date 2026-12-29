@@ -181,9 +181,9 @@ def ask(system, content, output_format, client=None):
     except TypeError as e:
         if "authentication" not in str(e):
             raise
-        raise ReportError("No Claude API key is set. Set ANTHROPIC_API_KEY, then restart the app.") from e
+        raise ReportError("No Claude API key is set. Add ANTHROPIC_API_KEY to the .env file, then restart the app.") from e
     except (anthropic.AuthenticationError, anthropic.PermissionDeniedError) as e:
-        raise ReportError("Claude did not accept the API key. Check ANTHROPIC_API_KEY, then restart the app.") from e
+        raise ReportError("Claude did not accept the API key. Check ANTHROPIC_API_KEY in the .env file, then restart the app.") from e
     except anthropic.RateLimitError as e:
         raise ReportError("Claude is receiving too many requests. Wait a minute, then try again.") from e
     except anthropic.APIStatusError as e:

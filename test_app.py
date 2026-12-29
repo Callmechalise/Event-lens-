@@ -1,5 +1,6 @@
 import csv
 import json
+import os
 import tempfile
 import time
 import unittest
@@ -21,6 +22,7 @@ class AppTest(unittest.TestCase):
         old = app.DATA
         self.addCleanup(setattr, app, "DATA", old)
         app.DATA = Path(tmp.name)
+        self.enterContext(patch.object(app, "PASSWORD", ""))
         self.enterContext(patch.object(app, "whisper"))
         self.transcribe = self.enterContext(patch.object(app, "transcribe", return_value="hello"))
         self.client = self.enterContext(TestClient(app.app, raise_server_exceptions=False))
@@ -202,6 +204,13 @@ class AppTest(unittest.TestCase):
             self.assertEqual(self.client.get("/api/settings").status_code, 200)
             self.assertEqual(self.send().status_code, 201)
         self.assertTrue(app.private.routes)
+
+    def test_env_file(self):
+        path = app.DATA / ".env"
+        path.write_text("# A=no\nA = one=1 \nB=\"two\"\nC=\nD=file\nnonsense\n", "utf-8-sig")
+        with patch.dict(os.environ, {"D": "already set"}, clear=True):
+            app.load_env(path)
+            self.assertEqual(dict(os.environ), {"A": "one=1", "B": "two", "D": "already set"})
 
 
 if __name__ == "__main__":

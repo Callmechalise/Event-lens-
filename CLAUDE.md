@@ -18,7 +18,7 @@ Event name, activities and time limit are in `settings.json`, read at startup. R
 
 `report.py` holds everything sent to Claude. It needs `ANTHROPIC_API_KEY`; the tests use a fake server and need no key.
 
-`ORGANISER_PASSWORD` (optional environment variable) locks everything except the booth. Add new organiser routes to `private` in `app.py`, not `app`, so the password covers them.
+Secrets live in `.env`, which is not in git; `.env.example` lists the names. Never print or read out its values. `ORGANISER_PASSWORD` (optional) locks everything except the booth. Add new organiser routes to `private` in `app.py`, not `app`, so the password covers them.
 
 `docs/running.md` has the start, backup and restore steps for organisers.
 
