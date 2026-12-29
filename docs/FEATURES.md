@@ -20,7 +20,7 @@ For the college tech fest on 13 and 14 January 2027. Reviews are in English.
 
 | # | Feature | Priority |
 |---|---|---|
-| F8 | English speech to text on the laptop, with no internet needed after setup | Must |
+| F8 | English speech to text with ElevenLabs. Without internet, recordings wait and are done later | Must |
 | F9 | Save the audio first, then turn it into text in the background | Must |
 | F10 | Carry on after a restart, and from day 1 to day 2 | Must |
 | F11 | Skip silent recordings | Should |

@@ -1,6 +1,6 @@
 # Tracker
 
-**Next:** P5.1 **(you)**: the key in `.env` was refused by OpenAI. P5.3 and P8.5 are built; run their checks with the real OpenAI once P5.1 is done. Then P6.
+**Next:** P3.5 and P5.1 **(you)**: add the ElevenLabs and Gemini keys to `.env`. P3.2, P5.3 and P8.5 are built; run their checks with the real services once the keys work. P4.4 needs a new check, because speech to text moved from Whisper to ElevenLabs. Then P6.
 
 Details and the "done when" check for each item are in `plan.md`, under the same ID. Tick an item only after its check passes. Items marked **(you)** need a person.
 
@@ -21,20 +21,21 @@ Details and the "done when" check for each item are in `plan.md`, under the same
 ## P3 Save and transcribe
 
 - [x] P3.1 Audio saved before the thank-you message (F9)
-- [x] P3.2 Offline Whisper with activity names (F8)
+- [ ] P3.2 ElevenLabs speech to text with activity names (F8)
 - [x] P3.3 Background transcription (F9)
 - [x] P3.4 Resume after a restart (F10)
+- [ ] P3.5 **(you)** ElevenLabs API key
 
 ## P4 Organiser page
 
 - [x] P4.1 List and play reviews (F12)
 - [x] P4.2 Correct text (F12)
 - [x] P4.3 Delete a review (F12)
-- [x] P4.4 **(you)** Install on the fest laptop
+- [ ] P4.4 **(you)** Install on the fest laptop
 
 ## P5 AI report
 
-- [ ] P5.1 **(you)** OpenAI API key
+- [ ] P5.1 **(you)** Gemini API key
 - [x] P5.2 Send all reviews safely in one request
 - [ ] P5.3 Explanation, good points and improvements, linked to reviews (F16, F17)
 - [x] P5.4 Save the report and handle failures (F16)

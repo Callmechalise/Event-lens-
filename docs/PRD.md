@@ -75,7 +75,7 @@ Paper and online forms get few, short answers. People say more when they talk, b
 
 | # | Feature | Priority |
 |---|---|---|
-| F8 | English speech to text on the laptop, with no internet needed after setup | Must |
+| F8 | English speech to text with ElevenLabs. Without internet, recordings wait and are done later | Must |
 | F9 | Save the audio first, then turn it into text in the background | Must |
 | F10 | Carry on after a restart, and from day 1 to day 2 | Must |
 | F11 | Skip silent recordings | Should |
@@ -114,18 +114,18 @@ Paper and online forms get few, short answers. People say more when they talk, b
 ## 7. How it works
 
 ```
-Microphone -> Booth page -> Audio saved on laptop -> Whisper (speech to text)
+Microphone -> Booth page -> Audio saved on laptop -> ElevenLabs (speech to text)
                                                            |
                                                            v
-              Report and answers <- OpenAI <- All review texts in a database
+              Report and answers <- Gemini <- All review texts in a database
 ```
 
 | Part | Choice | Why |
 |---|---|---|
 | App | Python with FastAPI, opened in a browser | One laptop, simple to run |
-| Speech to text | Whisper, run on the laptop | Free, works offline, audio stays on the laptop |
+| Speech to text | ElevenLabs Scribe | No model to download or run on the laptop. Needs internet and sends the audio out |
 | Storage | SQLite and audio files | No server needed |
-| Summary and questions | OpenAI | Can read all the reviews in one go |
+| Summary and questions | Google Gemini | Can read all the reviews in one go |
 
 ### Why not RAG?
 
@@ -135,10 +135,10 @@ The app calculates counts and percentages itself, because AI can miscount.
 
 ## 8. Other requirements
 
-- **Privacy:** audio and the name field stay on the laptop. Review text, activity, rating and date go to OpenAI for the report. A name spoken aloud is part of the review text.
-- **Reliability:** recording and speech to text work without internet after setup.
+- **Privacy:** the name field stays on the laptop. Audio and the list of activity names go to ElevenLabs for speech to text. Review text, activity, rating and date go to Gemini for the report. A name spoken aloud is part of the audio and the text. Visitors are told before they record.
+- **Reliability:** recording works without internet. Speech to text waits for the internet and then catches up.
 - **Safety:** instructions spoken in a review are treated as feedback, not as commands.
-- **Cost:** speech to text is free. A report and some questions on 300 reviews should cost around US$1 *(estimate)*.
+- **Cost:** ElevenLabs charges by length of audio, silence included. Gemini charges by amount of text, or has a free tier with limits.
 - **Equipment:** a Windows laptop with 8 GB of memory *(assumed)*, a handheld microphone, power, and internet for setup and the report.
 
 ## 9. Risks
@@ -149,7 +149,7 @@ The app calculates counts and percentages itself, because AI can miscount.
 | Accents or project names are misheard | Give activity names to the speech model, let organisers correct text, test early |
 | Few people take part | A volunteer at the booth, a small prize or sticker |
 | The laptop fails | Copy the data to a USB drive each evening |
-| Internet is down at the end | Reviews are safe, so make the report later |
+| Internet is down | Recordings are safe. Speech to text and the report are done later |
 | Rude or private comments | Check and delete before making the report |
 
 ## 10. Plan

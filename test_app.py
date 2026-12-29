@@ -2,16 +2,15 @@ import csv
 import json
 import os
 import tempfile
+import threading
 import time
 import unittest
-import wave
 from pathlib import Path
-from types import SimpleNamespace
 from unittest.mock import patch
 from uuid import uuid4
 
+import httpx2
 from fastapi.testclient import TestClient
-from faster_whisper import decode_audio
 
 import app
 
@@ -26,7 +25,7 @@ class AppTest(unittest.TestCase):
         self.addCleanup(setattr, app, "DATA", old)
         app.DATA = Path(tmp.name)
         self.enterContext(patch.object(app, "PASSWORD", ""))
-        self.enterContext(patch.object(app, "whisper"))
+        self.enterContext(patch.dict(os.environ, {"ELEVENLABS_API_KEY": "test"}))
         self.transcribe = self.enterContext(patch.object(app, "transcribe", return_value=("hello", "done")))
         self.client = self.enterContext(TestClient(app.app, raise_server_exceptions=False))
 
@@ -96,8 +95,8 @@ class AppTest(unittest.TestCase):
             self.wait_for("done", "done")
         self.assertEqual([row["text"] for row in self.rows()], ["hello", "hello"])
 
-    def test_missing_model_leaves_reviews_pending(self):
-        app.whisper.side_effect = RuntimeError("no model")
+    def test_missing_key_leaves_reviews_pending(self):
+        del os.environ["ELEVENLABS_API_KEY"]
         with self.assertLogs("uvicorn.error") as logs:
             self.send()
             end = time.monotonic() + 5
@@ -129,12 +128,26 @@ class AppTest(unittest.TestCase):
         self.assertEqual(list((app.DATA / "audio").iterdir()), [])
         self.assertEqual(self.client.delete("/api/reviews/1").status_code, 404)
 
-    def test_installed_audio_decoder_works_with_whisper(self):
-        path = app.DATA / "silence.wav"
-        with wave.open(str(path), "wb") as w:
-            w.setparams((1, 2, 16000, 0, "NONE", None))
-            w.writeframes(bytes(32000))
-        self.assertEqual(len(decode_audio(str(path))), 16000)
+    def test_service_problems_leave_reviews_pending(self):
+        request = httpx2.Request("POST", "http://x")
+
+        def refused(status):
+            return httpx2.HTTPStatusError("no", request=request, response=httpx2.Response(status, request=request))
+
+        with app.db() as con:
+            for name in "ab":
+                con.execute("INSERT INTO reviews (activity, created_at, audio_file) VALUES ('A', '', ?)", (name,))
+        stop = threading.Event()
+        for error in (httpx2.ConnectError("offline"), refused(401), refused(402), refused(429)):
+            self.transcribe.side_effect = error
+            with self.subTest(error), self.assertRaises(httpx2.HTTPError):
+                app.transcribe_pending(stop)
+            self.wait_for("pending", "pending")
+        # One recording that breaks the service must not hold up the next one.
+        self.transcribe.side_effect = [refused(500), ("fine", "done")]
+        with self.assertLogs("uvicorn.error"):
+            app.transcribe_pending(stop)
+        self.wait_for("pending", "done")
 
     def test_report_is_saved_and_a_failure_keeps_the_old_one(self):
         self.assertEqual(self.client.post("/api/report").status_code, 409)
@@ -181,18 +194,37 @@ class AppTest(unittest.TestCase):
         self.client.put("/api/reviews/1", json={"text": "Thank you for watching!"})
         self.wait_for("done")
 
-    def test_transcribe_status(self):
-        def segment(text, logprob=-0.3, temperature=0.0):
-            return SimpleNamespace(text=text, avg_logprob=logprob, temperature=temperature)
+    def test_transcribe(self):
+        path = app.DATA / "visitor.webm"
+        path.write_bytes(b"sound")
 
-        for segments, expected in [
-            ([], ("", "silent")),
-            ([segment(" Good."), segment(" Fun.")], ("Good. Fun.", "done")),
-            ([segment(" Good."), segment(" Bye", temperature=0.2)], ("Good. Bye", "unclear")),
-            ([segment(" Bye", logprob=-0.9)], ("Bye", "unclear")),
-        ]:
-            app.whisper.return_value.transcribe.return_value = (iter(segments), None)
-            self.assertEqual(REAL_TRANSCRIBE("x"), expected)
+        def run(reply):
+            def handle(request):
+                self.request = request
+                self.body = request.read()
+                return reply
+
+            with httpx2.Client(transport=httpx2.MockTransport(handle)) as client:
+                with patch.object(app.httpx2, "post", client.post):
+                    return REAL_TRANSCRIBE(path)
+
+        def heard(text, *scores):
+            words = [{"type": "word", "logprob": s} for s in scores] + [{"type": "spacing", "logprob": -9}]
+            return httpx2.Response(200, json={"text": text, "words": words})
+
+        activities = ["Robotics", "Gaming", "x" * 51, "one two three four five six", "a[b"]
+        with patch.dict(app.SETTINGS, activities=activities):
+            self.assertEqual(run(heard(" Good. ", -0.1, -0.3)), ("Good.", "done"))
+        self.assertEqual(self.request.headers["xi-api-key"], "test")
+        self.assertEqual(self.body.count(b'name="keyterms"'), 2)
+        self.assertIn(b"sound", self.body)
+        self.assertNotIn(b"visitor", self.body)
+        self.assertEqual(run(heard("Bye", -0.9)), ("Bye", "unclear"))
+        self.assertEqual(run(heard("")), ("", "silent"))
+        with self.assertLogs("uvicorn.error"):
+            for status, error in [(400, ValueError), (422, ValueError), (401, httpx2.HTTPStatusError)]:
+                with self.assertRaises(error):
+                    run(httpx2.Response(status, json={"detail": "x"}))
 
     def test_stats(self):
         self.assertEqual(self.client.get("/api/stats").json(), {"total": 0, "average_rating": None, "days": []})

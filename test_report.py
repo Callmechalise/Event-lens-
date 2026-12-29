@@ -33,20 +33,16 @@ def answer(**sections):
 class ReportTest(unittest.TestCase):
     """Runs the real SDK against a fake server, so the checks see the bytes that would leave the laptop."""
 
-    def client(self, text="", state="completed", status=200, error=None, code="x", refusal=False):
+    def client(self, text="", finish="stop", status=200, error=None, message="bad request"):
         def reply(request):
             self.sent = request.content.decode()
             if error:
                 raise error
             if status != 200:
-                return httpx.Response(status, json={"error": {"message": "bad request", "type": "x", "code": code}})
-            part = {"type": "output_text", "text": text, "annotations": []}
-            if refusal:
-                part = {"type": "refusal", "refusal": "no"}
-            message = {"id": "m", "type": "message", "role": "assistant", "status": state, "content": [part]}
+                return httpx.Response(status, json=[{"error": {"message": message, "code": status}}])
+            choice = {"index": 0, "finish_reason": finish, "message": {"role": "assistant", "content": text}}
             return httpx.Response(200, json={
-                "id": "r", "object": "response", "created_at": 0, "model": "x", "status": state, "output": [message],
-                "parallel_tool_calls": False, "tool_choice": "auto", "tools": [],
+                "id": "r", "object": "chat.completion", "created": 0, "model": "x", "choices": [choice],
             })
 
         http = openai.DefaultHttpxClient(transport=httpx.MockTransport(reply))
@@ -54,7 +50,7 @@ class ReportTest(unittest.TestCase):
 
     def test_all_reviews_go_in_one_request_without_name_or_audio(self):
         report.make_report(SETTINGS, REVIEWS, self.client(answer(overall=[point(1, 2)])))
-        content = json.loads(self.sent)["input"]
+        content = json.loads(self.sent)["messages"][1]["content"]
         sent = json.loads(content.split("\n", 1)[1])
         self.assertEqual([set(r) for r in sent], [{"id", "activity", "rating", "date", "text"}] * 2)
         self.assertNotIn("SECRET", self.sent)
@@ -105,7 +101,7 @@ class ReportTest(unittest.TestCase):
     def test_questions(self):
         yes = json.dumps({"answered": True, "points": [point(2, 99)]})
         self.assertEqual(report.answer_question(SETTINGS, REVIEWS, "Food?", self.client(yes)), [point(2)])
-        self.assertTrue(json.loads(self.sent)["input"].endswith("Food?"))
+        self.assertTrue(json.loads(self.sent)["messages"][1]["content"].endswith("Food?"))
         no = json.dumps({"answered": False, "points": [point(1)]})
         self.assertEqual(report.answer_question(SETTINGS, REVIEWS, "Rain?", self.client(no)), [])
 
@@ -115,19 +111,20 @@ class ReportTest(unittest.TestCase):
             ("internet", self.client(error=httpx.ConnectError("off"))),
             ("internet", self.client(error=httpx.ReadError("connection lost"))),
             ("did not accept the API key", self.client(status=401)),
+            ("did not accept the API key", self.client(status=400, message="Please pass a valid API key")),
             ("bad request", self.client(status=400)),
             ("Wait a minute", self.client(status=429)),
-            ("no credit", self.client(status=429, code="insufficient_quota")),
-            ("incomplete", self.client('{"overall": [', "incomplete")),
-            ("did not finish", self.client(empty, "incomplete")),
-            ("did not finish", self.client(refusal=True)),
+            ("no credit", self.client(status=402)),
+            ("incomplete", self.client('{"overall": [')),
+            ("did not finish", self.client(empty, "length")),
+            ("did not finish", self.client(None)),
             ("without links", self.client(empty)),
         ]:
             with self.subTest(expected), self.assertRaisesRegex(report.ReportError, expected):
                 report.make_report(SETTINGS, REVIEWS, client)
 
     def test_missing_key(self):
-        with patch.dict(os.environ, clear=True), self.assertRaisesRegex(report.ReportError, "No OpenAI API key"):
+        with patch.dict(os.environ, clear=True), self.assertRaisesRegex(report.ReportError, "No Gemini API key"):
             report.make_report(SETTINGS, REVIEWS)
 
 

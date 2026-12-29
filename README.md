@@ -1,6 +1,6 @@
 # Event Lens
 
-A voice review booth for college events. Visitors speak a short review into a laptop. The laptop turns it into text without internet, and AI then writes a report on how the event went, with links to the reviews behind every point.
+A voice review booth for college events. Visitors speak a short review into a laptop. ElevenLabs turns it into text, and Google Gemini then writes a report on how the event went, with links to the reviews behind every point.
 
 It was built for a tech fest on 13 and 14 January 2027. Reviews are in English.
 
@@ -8,8 +8,9 @@ It was built for a tech fest on 13 and 14 January 2027. Reviews are in English.
 
 - A Windows laptop with a microphone. A handheld microphone works best in a loud hall.
 - Python 3.14. Other versions are not tested.
-- Internet for the setup and the AI report. Recording and speech to text work without it.
-- An OpenAI API key with credit, only for the AI report and questions.
+- Internet. Recording works without it, but speech to text and the report wait until it is back.
+- An ElevenLabs API key with credit, for speech to text.
+- A Gemini API key, for the AI report and questions.
 
 ## Set up, once per laptop
 
@@ -28,25 +29,20 @@ Type the commands in PowerShell.
    python -m pip install -r requirements.txt
    ```
 
-3. Download the speech model, about 500 MB:
-
-   ```powershell
-   python -c "from faster_whisper import download_model; download_model('small.en', output_dir='models/small.en')"
-   ```
-
-4. Create your private settings file and open it:
+3. Create your private settings file and open it:
 
    ```powershell
    Copy-Item .env.example .env
    notepad .env
    ```
 
-   - `OPENAI_API_KEY`: a secret key from https://platform.openai.com/api-keys. It starts with `sk-`. The booth works without it.
+   - `ELEVENLABS_API_KEY`: a key from https://elevenlabs.io/app/settings/api-keys that may use speech to text. Without it, reviews are saved but not turned into text.
+   - `GEMINI_API_KEY`: a key from https://aistudio.google.com/apikey. The booth works without it. Google may use what is sent with a free key to improve its products, so use a paid key for real reviews.
    - `ORGANISER_PASSWORD`: a password for the organiser and report pages. Without one, anyone at the laptop can open them.
 
    Never share `.env` or upload it. Git ignores it.
 
-5. Open `settings.json` and set the event name, the activities and the longest recording in seconds. "The fest overall" is always added to the activities.
+4. Open `settings.json` and set the event name, the activities and the longest recording in seconds. "The fest overall" is always added to the activities. Names of up to 5 words and 50 characters also help speech to text recognise them.
 
 Restart the app after you change `.env` or `settings.json`.
 
@@ -99,9 +95,11 @@ To restore: stop the app, rename the current `data` folder to `data-old`, copy t
 
 ## Privacy
 
-- Recordings and the name field stay on the laptop.
-- When you make a report or ask a question, the text, activity, rating and date of the reviews go to OpenAI. A name spoken aloud is part of the text.
-- Nothing is sent to OpenAI at any other time.
+- The name field stays on the laptop.
+- Each recording is sent to ElevenLabs to be turned into text, together with the list of activity names. The booth page tells visitors this.
+- Deleting a review here does not delete what ElevenLabs or Google keep. See their own settings and terms.
+- When you make a report or ask a question, the text, activity, rating and date of the reviews go to Google Gemini. A name spoken aloud is part of the recording and the text.
+- Nothing is sent to Gemini at any other time.
 
 ## Problems
 
@@ -109,16 +107,17 @@ To restore: stop the app, rename the current `data` folder to `data-old`, copy t
 |---|---|
 | "The microphone is blocked" | Allow the microphone in the browser's address bar, then try again |
 | "We can't hear you" | Hold the microphone closer, or choose the right one in Windows sound settings |
-| Reviews stay on "Waiting for speech to text" | Look in the PowerShell window. If the speech model is missing, do setup step 3 |
-| "OpenAI did not accept the API key" | Create a new secret key, put it in `.env`, and restart the app |
-| "The OpenAI account has no credit left" | Add credit at OpenAI. A ChatGPT subscription does not include API credit |
+| Reviews stay on "Waiting for speech to text" | Check the internet, then look in the PowerShell window. It says if the ElevenLabs key is missing or refused, or the credit is used up. The app tries again every minute |
+| "Gemini did not accept the API key" | Create a new key, put it in `.env`, and restart the app |
+| "The Gemini limit is reached" | Wait a minute. A free key also has a daily limit, so try the next day or turn on billing |
+| "The Gemini account has no credit left" | Add credit in Google AI Studio |
 | "The app is not running" | Run `python app.py` again |
 
 ## For developers
 
-Python with FastAPI, SQLite, Whisper (through faster-whisper) and the OpenAI API. The pages are plain HTML.
+Python with FastAPI, SQLite, ElevenLabs speech to text and the Gemini API (through the `openai` package). The pages are plain HTML.
 
-- Run all tests: `python -m unittest`. They need no key, model or internet.
+- Run all tests: `python -m unittest`. They need no key or internet.
 - `docs/PRD.md` is the specification, `docs/plan.md` the build plan and `docs/tracker.md` the progress.
 
 ## What the software can do
@@ -131,7 +130,7 @@ Python with FastAPI, SQLite, Whisper (through faster-whisper) and the OpenAI API
 - Reset by itself, also when a visitor walks away
 
 **Speech to text**
-- Turn English speech into text on the laptop, without internet
+- Turn English speech into text with ElevenLabs, and catch up after the internet was down
 - Save the recording first, so a crash or restart loses no sent review
 - Skip silent recordings, and mark unclear ones for a person to check
 
@@ -141,7 +140,7 @@ Python with FastAPI, SQLite, Whisper (through faster-whisper) and the OpenAI API
 - Download all reviews as a spreadsheet (CSV)
 - Lock the organiser and report pages with a password
 
-**AI report** (tested with sample answers, not yet with the real OpenAI service)
+**AI report** (tested with sample answers, not yet with the real Gemini service)
 - Explain how the event went and why, what went well and what to improve
 - Suggest changes for next year
 - Summarise each activity and compare the days

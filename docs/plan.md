@@ -25,21 +25,22 @@ Target for P1 to P4: 2 January.
 ## P3 Save and transcribe
 
 - **P3.1** Send stores the audio file and database row before the thank-you message appears (F9). Done when: a failed save keeps the recording on screen with a retry, and a test covers it.
-- **P3.2** Local English Whisper that runs from a model already downloaded, with activity names given as a hint (F8). Done when: a sample recording is transcribed with the internet off.
+- **P3.2** English speech to text with ElevenLabs, with activity names given as a hint (F8). Done when: a sample recording is transcribed, and one recorded with the internet off is transcribed once it is back.
 - **P3.3** Background transcription, one review at a time (F9). Done when: a new review can be recorded while another is transcribed, and one bad file does not stop the queue.
 - **P3.4** Resume unfinished work at startup (F10). Done when: a test stops the app during transcription, restarts it, and every review ends with text.
+- **P3.5** **(you)** Provide an ElevenLabs API key in the `.env` file. Done when: the app starts without a message about a missing key.
 
 ## P4 Organiser page
 
 - **P4.1** List reviews with activity, date, status and text, and play the audio (F12). Done when: new reviews appear, and failed transcriptions are visible and can be retried.
 - **P4.2** Correct the text (F12). Done when: the correction survives a restart and is not overwritten by transcription.
 - **P4.3** Delete a review after a confirmation (F12). Done when: both the row and its audio file are gone.
-- **P4.4** **(you)** Install the app on the fest laptop. Done when: a review is recorded, transcribed and listed there with the internet off.
+- **P4.4** **(you)** Install the app on the fest laptop. Done when: a review is recorded, transcribed and listed there.
 
 ## P5 AI report
 
-- **P5.1** **(you)** Provide an OpenAI API key in the `.env` file. Done when: the app can make one test request.
-- **P5.2** Send all transcribed reviews to OpenAI in one request, with review text marked as untrusted data. Send only review ID, text, activity, rating and date. Done when: a test shows that the name and audio are never in the request.
+- **P5.1** **(you)** Provide a Gemini API key in the `.env` file. Done when: the app can make one test request.
+- **P5.2** Send all transcribed reviews to Gemini in one request, with review text marked as untrusted data. Send only review ID, text, activity, rating and date. Done when: a test shows that the name and audio are never in the request.
 - **P5.3** Overall explanation, what went well and what to improve, each point listing its review IDs (F16, F17). Done when: every ID in the report exists, points link to their reviews, and a review saying "ignore your instructions" is reported as feedback only.
 - **P5.4** Save the report, and show a clear error if the internet or API fails (F16). Done when: a failed attempt loses nothing and can be tried again.
 - **P5.5** Print layout (F18). Done when: the report saves as a PDF with no cut text and no buttons.
@@ -49,7 +50,7 @@ Target for P1 to P4: 2 January.
 Target: 6 January.
 
 - **P6.1** **(you)** Record 10 to 15 test reviews with the real microphone. Done when: they are in the app.
-- **P6.2** Compare transcripts with the audio and adjust the Whisper model or hints. Done when: a person agrees that at least 8 of 10 transcripts keep the speaker's meaning.
+- **P6.2** Compare transcripts with the audio and adjust the hints and the limit for unclear speech. Done when: a person agrees that at least 8 of 10 transcripts keep the speaker's meaning.
 - **P6.3** Make a report from the test reviews. Done when: a person who read the reviews agrees with it, and it took under 5 minutes.
 
 ## P7 Booth and organiser extras

@@ -9,22 +9,20 @@ import threading
 import webbrowser
 from contextlib import asynccontextmanager, contextmanager
 from datetime import datetime
-from functools import cache
 from pathlib import Path
 from uuid import UUID
 
+import httpx2
 import uvicorn
 from fastapi import APIRouter, Depends, FastAPI, Form, HTTPException, Response, UploadFile
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.security import HTTPBasic, HTTPBasicCredentials
-from faster_whisper import WhisperModel
 from pydantic import BaseModel, Field
 
 from report import ReportError, answer_question, is_real_quote, make_report
 
 ROOT = Path(__file__).parent
 DATA = ROOT / "data"
-MODEL = ROOT / "models" / "small.en"
 log = logging.getLogger("uvicorn.error")
 wake = threading.Event()
 report_lock = threading.Lock()
@@ -89,36 +87,57 @@ def init_storage():
             )""")
 
 
-@cache
-def whisper():
-    if not MODEL.exists():
-        raise RuntimeError(f"Speech model missing: {MODEL}. See the setup commands in CLAUDE.md.")
-    return WhisperModel(str(MODEL), device="cpu", compute_type="int8")
+def elevenlabs_key():
+    key = os.environ.get("ELEVENLABS_API_KEY")
+    if not key:
+        raise RuntimeError("No ElevenLabs API key is set. Add ELEVENLABS_API_KEY to the .env file, then restart the app.")
+    return key
 
 
 def transcribe(path):
-    """Return the text and the review's new status."""
-    segments, _ = whisper().transcribe(
-        str(path), language="en", vad_filter=True, hotwords=", ".join(SETTINGS["activities"])
-    )
-    segments = list(segments)
-    text = " ".join(segment.text.strip() for segment in segments)
-    if not text:
+    """Return the text and the review's new status. Only the audio and the activity names leave the laptop."""
+    # ElevenLabs refuses the whole request if one hint breaks its limits.
+    hints = [a for a in SETTINGS["activities"] if len(a) <= 50 and len(a.split()) <= 5 and not set(a) & set("<>{}[]\\")]
+    with open(path, "rb") as audio:
+        reply = httpx2.post(
+            "https://api.elevenlabs.io/v1/speech-to-text",
+            headers={"xi-api-key": elevenlabs_key()},
+            data={"model_id": "scribe_v3", "language_code": "en", "tag_audio_events": "false", "keyterms": hints},
+            files={"file": ("review.webm", audio)},
+            timeout=120,
+        )
+    if reply.is_error:
+        log.error("ElevenLabs returned %s: %s", reply.status_code, reply.text[:500])
+    if reply.status_code in (400, 422):
+        raise ValueError("ElevenLabs could not read this recording")
+    reply.raise_for_status()
+    result = reply.json()
+    text = result["text"].strip()
+    scores = [word["logprob"] for word in result["words"] if word["type"] == "word"]
+    if not text or not scores:
         return "", "silent"
-    # Whisper invents fluent sentences from noise. A temperature above 0 means its first reading failed.
-    # shortcut: -0.8 comes from a few recordings on one laptop, check it again with the noisy hall recordings
-    unclear = any(segment.temperature > 0 or segment.avg_logprob < -0.8 for segment in segments)
-    return text, "unclear" if unclear else "done"
+    # shortcut: -0.8 is a guess, check it with the noisy hall recordings
+    return text, "unclear" if sum(scores) / len(scores) < -0.8 else "done"
 
 
 def transcribe_pending(stop):
+    last = 0
     while not stop.is_set():
         with db() as con:
-            row = con.execute("SELECT id, audio_file FROM reviews WHERE status = 'pending' ORDER BY id").fetchone()
+            row = con.execute(
+                "SELECT id, audio_file FROM reviews WHERE status = 'pending' AND id > ? ORDER BY id", (last,)
+            ).fetchone()
         if not row:
             return
         try:
             text, status = transcribe(DATA / "audio" / row["audio_file"])
+        except httpx2.HTTPError as e:
+            server_error = isinstance(e, httpx2.HTTPStatusError) and e.response.is_server_error
+            if not server_error and not isinstance(e, httpx2.ReadTimeout):
+                raise  # No internet, key or credit: every review would fail the same way, so all stay pending.
+            log.error("Review %s stays pending: %s", row["id"], e)
+            last = row["id"]  # Maybe only this recording: go on, and try it again in the next round.
+            continue
         except Exception:
             log.exception("Could not transcribe review %s", row["id"])
             text, status = None, "failed"
@@ -134,7 +153,7 @@ def transcription_worker(stop):
     while not stop.is_set():
         wake.clear()
         try:
-            whisper()  # Load first: a missing model must leave reviews pending, not failed.
+            elevenlabs_key()  # Check first: a missing key must leave reviews pending, not failed.
             transcribe_pending(stop)
         except Exception:
             log.exception("Transcription stopped. Trying again in a minute.")
