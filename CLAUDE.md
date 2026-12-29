@@ -8,15 +8,15 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Commands
 
-- Install: `python -m pip install -r requirements.txt`
-- Start (opens http://localhost:8000): `python app.py`
+- Install: `python -m venv .venv`, then `.venv\Scripts\python -m pip install -r requirements.txt`. ffmpeg must be on PATH.
+- Start (opens http://localhost:8000): `.venv\Scripts\python app.py`
 - Start in Docker: `docker compose up -d --build`. It uses the same `data/`, so stop `python app.py` first. A new Python file must be added to `Dockerfile` and `.dockerignore`.
-- All tests: `python -m unittest`
-- One test: `python -m unittest test_app.AppTest.test_review_survives_reopening`
+- All tests: `.venv\Scripts\python -m unittest`
+- One test: `.venv\Scripts\python -m unittest test_app.AppTest.test_review_survives_reopening`
 
 Event name, activities and time limit are in `settings.json`, read at startup. Recordings and the database are in `data/`. `data/` is not in git. The booth is `/`, the organiser page is `/organiser`, the AI report is `/report`.
 
-`report.py` holds everything sent to Gemini, through the `openai` package and Gemini's OpenAI-compatible address. It needs `GEMINI_API_KEY`. `transcribe` in `app.py` sends audio to ElevenLabs and needs `ELEVENLABS_API_KEY`. The tests use fake servers and need no keys.
+`report.py` holds everything sent to Gemini, through the `openai` package and Gemini's OpenAI-compatible address. It needs `GEMINI_API_KEY`. `transcribe` in `app.py` sends audio to ElevenLabs and needs `ELEVENLABS_API_KEY`. The tests use fake servers and need no keys. `prepare_audio` first uses pydub to make a mono, evenly loud copy, and silent recordings are never sent. The saved recording is never changed.
 
 Secrets live in `.env`, which is not in git; `.env.example` lists the names. Never print or read out its values. `ORGANISER_PASSWORD` (optional) locks everything except the booth. Add new organiser routes to `private` in `app.py`, not `app`, so the password covers them.
 

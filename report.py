@@ -173,7 +173,8 @@ def ask(system, content, output_format, client=None):
     if not client and not key:
         raise ReportError("No Gemini API key is set. Add GEMINI_API_KEY to the .env file, then restart the app.")
     try:
-        client = client or openai.OpenAI(api_key=key, base_url=GEMINI_URL)
+        # A request sometimes hangs. The SDK's own limits would keep the organiser waiting for 30 minutes.
+        client = client or openai.OpenAI(api_key=key, base_url=GEMINI_URL, timeout=180, max_retries=1)
         response = client.chat.completions.parse(
             model="gemini-helium",
             max_tokens=64000,

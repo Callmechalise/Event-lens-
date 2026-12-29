@@ -1,6 +1,6 @@
 # Tracker
 
-**Next:** P3.5 and P5.1 **(you)**: add the ElevenLabs and Gemini keys to `.env`. P3.2, P5.3 and P8.5 are built; run their checks with the real services once the keys work. P4.4 needs a new check, because speech to text moved from Whisper to ElevenLabs. Then P6.
+**Next:** P3.5 **(you)**: the ElevenLabs key in `.env` lacks the `speech_to_text` permission, so new recordings stay pending. Then check P3.2 and P4.4 with the real service. Then P6.
 
 Details and the "done when" check for each item are in `plan.md`, under the same ID. Tick an item only after its check passes. Items marked **(you)** need a person.
 
@@ -35,9 +35,9 @@ Details and the "done when" check for each item are in `plan.md`, under the same
 
 ## P5 AI report
 
-- [ ] P5.1 **(you)** Gemini API key
+- [x] P5.1 **(you)** Gemini API key
 - [x] P5.2 Send all reviews safely in one request
-- [ ] P5.3 Explanation, good points and improvements, linked to reviews (F16, F17)
+- [x] P5.3 Explanation, good points and improvements, linked to reviews (F16, F17)
 - [x] P5.4 Save the report and handle failures (F16)
 - [x] P5.5 Print layout (F18)
 
@@ -62,7 +62,7 @@ Details and the "done when" check for each item are in `plan.md`, under the same
 - [x] P8.2 Per activity, and day 1 against day 2 (F20)
 - [x] P8.3 Quotes checked word for word (F21)
 - [x] P8.4 Suggestions for next year (F22)
-- [ ] P8.5 Ask any question (F23)
+- [x] P8.5 Ask any question (F23)
 
 ## P9 Fest readiness (practice by 10 January, ready on 12 January)
 

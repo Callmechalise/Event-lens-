@@ -8,6 +8,7 @@ It was built for a tech fest on 13 and 14 January 2027. Reviews are in English.
 
 - A Windows laptop with a microphone. A handheld microphone works best in a loud hall.
 - Python 3.14. Other versions are not tested.
+- ffmpeg, which prepares recordings for speech to text.
 - Internet. Recording works without it, but speech to text and the report wait until it is back.
 - An ElevenLabs API key with credit, for speech to text.
 - A Gemini API key, for the AI report and questions.
@@ -23,10 +24,17 @@ Type the commands in PowerShell.
    cd Event-lens-
    ```
 
-2. Install the packages:
+2. Install ffmpeg, then close PowerShell and open it again in the project folder:
 
    ```powershell
-   python -m pip install -r requirements.txt
+   winget install Gyan.FFmpeg
+   ```
+
+   Create a virtual environment, a private place for this project's packages, and install them into it:
+
+   ```powershell
+   python -m venv .venv
+   .venv\Scripts\python -m pip install -r requirements.txt
    ```
 
 3. Create your private settings file and open it:
@@ -48,7 +56,7 @@ Restart the app after you change `.env` or `settings.json`.
 
 ## Start and stop
 
-- Start: run `python app.py` in the project folder. The booth opens in the browser. Keep the PowerShell window open.
+- Start: run `.venv\Scripts\python app.py` in the project folder. The booth opens in the browser. Keep the PowerShell window open.
 - Stop: press Ctrl+C in that window.
 
 If the app or the laptop stops, start it again the same way. Sent reviews are kept, and unfinished speech to text continues.
@@ -107,7 +115,7 @@ To restore: stop the app, rename the current `data` folder to `data-old`, copy t
 ## Privacy
 
 - The name field stays on the laptop.
-- Each recording is sent to ElevenLabs to be turned into text, together with the list of activity names. The booth page tells visitors this.
+- A cleaned copy of each recording is sent to ElevenLabs to be turned into text, together with the list of activity names. The booth page tells visitors this.
 - Deleting a review here does not delete what ElevenLabs or Google keep. See their own settings and terms.
 - When you make a report or ask a question, the text, activity, rating and date of the reviews go to Google Gemini. A name spoken aloud is part of the recording and the text.
 - Nothing is sent to Gemini at any other time.
@@ -118,17 +126,17 @@ To restore: stop the app, rename the current `data` folder to `data-old`, copy t
 |---|---|
 | "The microphone is blocked" | Allow the microphone in the browser's address bar, then try again |
 | "We can't hear you" | Hold the microphone closer, or choose the right one in Windows sound settings |
-| Reviews stay on "Waiting for speech to text" | Check the internet, then look in the PowerShell window, or in `docker compose logs`. It says if the ElevenLabs key is missing or refused, or the credit is used up. The app tries again every minute |
+| Reviews stay on "Waiting for speech to text" | Check the internet, then look in the PowerShell window, or in `docker compose logs`. It says if ffmpeg or the ElevenLabs key is missing, if the key is refused, or the credit is used up. The app tries again every minute |
 | "Gemini did not accept the API key" | Create a new key, put it in `.env`, and restart the app |
 | "The Gemini limit is reached" | Wait a minute. A free key also has a daily limit, so try the next day or turn on billing |
 | "The Gemini account has no credit left" | Add credit in Google AI Studio |
-| "The app is not running" | Run `python app.py` again, or `docker compose up -d` with Docker |
+| "The app is not running" | Run `.venv\Scripts\python app.py` again, or `docker compose up -d` with Docker |
 
 ## For developers
 
 Python with FastAPI, SQLite, ElevenLabs speech to text and the Gemini API (through the `openai` package). The pages are plain HTML.
 
-- Run all tests: `python -m unittest`. They need no key or internet.
+- Run all tests: `.venv\Scripts\python -m unittest`. They need ffmpeg, but no key or internet.
 - `docs/PRD.md` is the specification, `docs/plan.md` the build plan and `docs/tracker.md` the progress.
 
 ## What the software can do
@@ -141,6 +149,7 @@ Python with FastAPI, SQLite, ElevenLabs speech to text and the Gemini API (throu
 - Reset by itself, also when a visitor walks away
 
 **Speech to text**
+- Even out the loudness of each recording first, without changing the saved one
 - Turn English speech into text with ElevenLabs, and catch up after the internet was down
 - Save the recording first, so a crash or restart loses no sent review
 - Skip silent recordings, and mark unclear ones for a person to check

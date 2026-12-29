@@ -11,6 +11,8 @@ from uuid import uuid4
 
 import httpx2
 from fastapi.testclient import TestClient
+from pydub import AudioSegment
+from pydub.generators import Sine
 
 import app
 
@@ -196,7 +198,8 @@ class AppTest(unittest.TestCase):
 
     def test_transcribe(self):
         path = app.DATA / "visitor.webm"
-        path.write_bytes(b"sound")
+        Sine(440).to_audio_segment(500, volume=-30).set_channels(2).export(path, format="webm")
+        saved = path.read_bytes()
 
         def run(reply):
             def handle(request):
@@ -217,7 +220,8 @@ class AppTest(unittest.TestCase):
             self.assertEqual(run(heard(" Good. ", -0.1, -0.3)), ("Good.", "done"))
         self.assertEqual(self.request.headers["xi-api-key"], "test")
         self.assertEqual(self.body.count(b'name="keyterms"'), 2)
-        self.assertIn(b"sound", self.body)
+        self.assertIn(b"fLaC", self.body)
+        self.assertEqual(path.read_bytes(), saved)
         self.assertNotIn(b"visitor", self.body)
         self.assertEqual(run(heard("Bye", -0.9)), ("Bye", "unclear"))
         self.assertEqual(run(heard("")), ("", "silent"))
@@ -225,6 +229,31 @@ class AppTest(unittest.TestCase):
             for status, error in [(400, ValueError), (422, ValueError), (401, httpx2.HTTPStatusError)]:
                 with self.assertRaises(error):
                     run(httpx2.Response(status, json={"detail": "x"}))
+
+    def test_prepare_audio(self):
+        def prepared(sound):
+            path = app.DATA / "x.webm"
+            sound.export(path, format="webm")
+            return app.prepare_audio(path)
+
+        for volume, expected in [(-10, -1), (-40, -20)]:  # Quiet sound gets at most 20 dB louder.
+            result = AudioSegment.from_file(prepared(Sine(440).to_audio_segment(1000, volume=volume).set_channels(2)))
+            self.assertEqual((result.channels, result.frame_rate), (1, 16000))
+            self.assertAlmostEqual(result.max_dBFS, expected, delta=1.5)
+        self.assertIsNone(prepared(AudioSegment.silent(1000, 48000)))
+        with patch.object(app.httpx2, "post") as post:
+            self.assertEqual(REAL_TRANSCRIBE(app.DATA / "x.webm"), ("", "silent"))
+            post.assert_not_called()
+
+    def test_missing_ffmpeg_leaves_reviews_pending(self):
+        with patch.object(app, "HAS_FFMPEG", False), self.assertLogs("uvicorn.error") as logs:
+            self.send()
+            end = time.monotonic() + 5
+            while not logs.output:
+                self.assertLess(time.monotonic(), end)
+                time.sleep(0.01)
+        self.wait_for("pending")
+        self.transcribe.assert_not_called()
 
     def test_stats(self):
         self.assertEqual(self.client.get("/api/stats").json(), {"total": 0, "average_rating": None, "days": []})

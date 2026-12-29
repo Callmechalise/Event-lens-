@@ -3,3 +3,5 @@ uvicorn==0.55.0
 python-multipart==0.0.34
 httpx2==2.18.1
 openai==3.76.1
+pydub==0.25.1
+audioop-lts==0.3.1  # pydub needs it since Python 3.13

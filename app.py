@@ -4,6 +4,7 @@ import json
 import logging
 import os
 import secrets
+import shutil
 import sqlite3
 import threading
 import webbrowser
@@ -18,11 +19,13 @@ from fastapi import APIRouter, Depends, FastAPI, Form, HTTPException, Response, 
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.security import HTTPBasic, HTTPBasicCredentials
 from pydantic import BaseModel, Field
+from pydub import AudioSegment
 
 from report import ReportError, answer_question, is_real_quote, make_report
 
 ROOT = Path(__file__).parent
 DATA = ROOT / "data"
+HAS_FFMPEG = bool(shutil.which("ffmpeg") and shutil.which("ffprobe"))
 log = logging.getLogger("uvicorn.error")
 wake = threading.Event()
 report_lock = threading.Lock()
@@ -94,16 +97,29 @@ def elevenlabs_key():
     return key
 
 
+def prepare_audio(path):
+    """Return a small, evenly loud copy for speech to text, or None if it is silent. The saved file stays as it is."""
+    sound = AudioSegment.from_file(path).set_channels(1).set_frame_rate(16000)
+    # shortcut: -45 dBFS is a guess, check it with the real microphone
+    if sound.max_dBFS < -45:
+        return None
+    # At most 20 dB louder, so that background noise does not become as loud as speech.
+    return sound.apply_gain(min(20, -1 - sound.max_dBFS)).export(io.BytesIO(), format="flac")
+
+
 def transcribe(path):
     """Return the text and the review's new status. Only the audio and the activity names leave the laptop."""
     # ElevenLabs refuses the whole request if one hint breaks its limits.
     hints = [a for a in SETTINGS["activities"] if len(a) <= 50 and len(a.split()) <= 5 and not set(a) & set("<>{}[]\\")]
-    with open(path, "rb") as audio:
+    audio = prepare_audio(path)
+    if not audio:
+        return "", "silent"
+    with audio:
         reply = httpx2.post(
             "https://api.elevenlabs.io/v1/speech-to-text",
             headers={"xi-api-key": elevenlabs_key()},
             data={"model_id": "scribe_v3", "language_code": "en", "tag_audio_events": "false", "keyterms": hints},
-            files={"file": ("review.webm", audio)},
+            files={"file": ("review.flac", audio)},
             timeout=120,
         )
     if reply.is_error:
@@ -153,7 +169,10 @@ def transcription_worker(stop):
     while not stop.is_set():
         wake.clear()
         try:
-            elevenlabs_key()  # Check first: a missing key must leave reviews pending, not failed.
+            # Check first: a missing key or program must leave reviews pending, not failed.
+            elevenlabs_key()
+            if not HAS_FFMPEG:
+                raise RuntimeError("ffmpeg is not installed. See the setup steps in README.md, then restart the app.")
             transcribe_pending(stop)
         except Exception:
             log.exception("Transcription stopped. Trying again in a minute.")
