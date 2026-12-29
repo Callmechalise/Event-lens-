@@ -1,6 +1,6 @@
 # Tracker
 
-**Next:** P4.4 **(you)** and P5.1 **(you)**. P5.3 and P8.5 are built; run their checks with the real Claude once P5.1 is done. Then P6.
+**Next:** P5.1 **(you)**. P5.3 and P8.5 are built; run their checks with the real Claude once P5.1 is done. Then P6.
 
 Details and the "done when" check for each item are in `plan.md`, under the same ID. Tick an item only after its check passes. Items marked **(you)** need a person.
 
@@ -30,7 +30,7 @@ Details and the "done when" check for each item are in `plan.md`, under the same
 - [x] P4.1 List and play reviews (F12)
 - [x] P4.2 Correct text (F12)
 - [x] P4.3 Delete a review (F12)
-- [ ] P4.4 **(you)** Install on the fest laptop
+- [x] P4.4 **(you)** Install on the fest laptop
 
 ## P5 AI report
 
