@@ -2,6 +2,8 @@
 
 A voice review booth for college events. Visitors speak a short review into a laptop. ElevenLabs turns it into text, and Google Gemini then writes a report on how the event went, with links to the reviews behind every point.
 
+**Status, 29 December 2026:** the booth, the organiser page and the Gemini report work. Speech to text with ElevenLabs is built but has not run successfully yet, because the project's key still lacks the right permission.
+
 It was built for a tech fest on 13 and 14 January 2027. Reviews are in English.
 
 ## What you need
@@ -44,7 +46,7 @@ Type the commands in PowerShell.
    notepad .env
    ```
 
-   - `ELEVENLABS_API_KEY`: a key from https://elevenlabs.io/app/settings/api-keys that may use speech to text. Without it, reviews are saved but not turned into text.
+   - `ELEVENLABS_API_KEY`: a key from https://elevenlabs.io/app/settings/api-keys. Allow **Speech to Text** in the key's permissions. Without that, reviews are saved but not turned into text.
    - `GEMINI_API_KEY`: a key from https://aistudio.google.com/apikey. The booth works without it. Google may use what is sent with a free key to improve its products, so use a paid key for real reviews.
    - `ORGANISER_PASSWORD`: a password for the organiser and report pages. Without one, anyone at the laptop can open them.
 
@@ -93,10 +95,13 @@ If a page asks for a login, leave the user name empty and type the password. The
 
 ## Make the report
 
-1. Connect to the internet and open the report page.
-2. Press **Make report** and keep the page open. It can take a few minutes.
-3. Read it and check a few points against the linked reviews. AI can make mistakes.
-4. Press **Print or save as PDF**.
+1. On the reviews page, wait until no review says "Waiting for speech to text", and check the unclear ones. Both kinds are left out of the report.
+2. Connect to the internet and open the report page.
+3. Press **Make report**. The page shows funny texts while you wait, usually for less than a minute. Many reviews can take longer.
+4. Read it and check a few points against the linked reviews. AI can make mistakes.
+5. Press **Print or save as PDF**. The PDF includes the text of the reviews it cites, so check them before you share it.
+
+If you correct or delete reviews later, press **Make a new report**. The written summary does not update itself.
 
 You can also type a question about the reviews on the same page.
 
@@ -127,7 +132,9 @@ To restore: stop the app, rename the current `data` folder to `data-old`, copy t
 | "The microphone is blocked" | Allow the microphone in the browser's address bar, then try again |
 | "We can't hear you" | Hold the microphone closer, or choose the right one in Windows sound settings |
 | Reviews stay on "Waiting for speech to text" | Check the internet, then look in the PowerShell window, or in `docker compose logs`. It says if ffmpeg or the ElevenLabs key is missing, if the key is refused, or the credit is used up. The app tries again every minute |
+| The messages say `missing_permissions` | Allow **Speech to Text** for the key in the ElevenLabs settings. Waiting reviews then get their text by themselves |
 | "Gemini did not accept the API key" | Create a new key, put it in `.env`, and restart the app |
+| "Could not reach Gemini" | Check the internet, then try again. This also appears when Gemini takes too long to answer |
 | "The Gemini limit is reached" | Wait a minute. A free key also has a daily limit, so try the next day or turn on billing |
 | "The Gemini account has no credit left" | Add credit in Google AI Studio |
 | "The app is not running" | Run `.venv\Scripts\python app.py` again, or `docker compose up -d` with Docker |
@@ -137,6 +144,8 @@ To restore: stop the app, rename the current `data` folder to `data-old`, copy t
 Python with FastAPI, SQLite, ElevenLabs speech to text and the Gemini API (through the `openai` package). The pages are plain HTML.
 
 - Run all tests: `.venv\Scripts\python -m unittest`. They need ffmpeg, but no key or internet.
+- The funny texts are the `JOKES` list in `static/report.html`.
+- With Docker, run `docker compose up -d --build` after any change to the code or pages.
 - `docs/PRD.md` is the specification, `docs/plan.md` the build plan and `docs/tracker.md` the progress.
 
 ## What the software can do
@@ -148,7 +157,7 @@ Python with FastAPI, SQLite, ElevenLabs speech to text and the Gemini API (throu
 - Let visitors listen back, record again or cancel
 - Reset by itself, also when a visitor walks away
 
-**Speech to text**
+**Speech to text** (tested with a fake server, not yet with the real ElevenLabs service)
 - Even out the loudness of each recording first, without changing the saved one
 - Turn English speech into text with ElevenLabs, and catch up after the internet was down
 - Save the recording first, so a crash or restart loses no sent review
@@ -160,7 +169,7 @@ Python with FastAPI, SQLite, ElevenLabs speech to text and the Gemini API (throu
 - Download all reviews as a spreadsheet (CSV)
 - Lock the organiser and report pages with a password
 
-**AI report** (tested with sample answers, not yet with the real Gemini service)
+**AI report** (tested with the real Gemini service on a few reviews, not yet on hundreds)
 - Explain how the event went and why, what went well and what to improve
 - Suggest changes for next year
 - Summarise each activity and compare the days
@@ -169,5 +178,6 @@ Python with FastAPI, SQLite, ElevenLabs speech to text and the Gemini API (throu
 - Link every point to the reviews behind it
 - Answer questions about the reviews
 - Print or save as PDF
+- Show funny texts while you wait
 
 **Not included:** other languages, recording from visitors' phones, several booths at once, and comparing different years.
