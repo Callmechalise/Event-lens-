@@ -160,16 +160,39 @@ async function load() {
   $("make").textContent = "Make a new report";
 }
 
+const JOKES = [
+  "Connecting to quantum computer...",
+  "Asking Schrödinger's cat...",
+  "The cat is both happy and unhappy with the fest...",
+  "Calling Einstein's ex-girlfriend's daughter...",
+  "Bribing the AI with samosas...",
+  "Reading reviews faster than a student before exams...",
+  "Dividing by zero, please stand back...",
+  "Turning it off and on again...",
+  "Convincing the robots not to take over...",
+  "Blaming the Wi-Fi...",
+  "Looking for the missing semicolon...",
+  "Asking a senior, who is asking another senior...",
+  "Adding more chiya to the server...",
+];
+
 $("make").onclick = async () => {
   $("make").disabled = true;
   $("error").textContent = "";
-  $("status").textContent = "Making the report. This can take a few minutes. Keep this page open.";
+  let joke = 0;
+  $("status").ariaLive = "polite";
+  $("status").textContent = JOKES[0];
+  const jokes = setInterval(() => {
+    $("status").ariaLive = "off";  // Screen readers hear the first line only, not a new one every few seconds.
+    $("status").textContent = JOKES[++joke % JOKES.length];
+  }, 3000);
   try {
     await post("/api/report");
     await load();
   } catch (e) {
     $("error").textContent = problem(e);
   } finally {
+    clearInterval(jokes);
     $("status").textContent = "";
     $("make").disabled = false;
   }
