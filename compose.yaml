@@ -1,0 +1,18 @@
+services:
+  booth:
+    build: .
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:8000:8000"  # This laptop only.
+    environment:
+      TZ: Asia/Kathmandu  # Reviews are counted per day in local time.
+    volumes:
+      - ./data:/app/data
+      - ./settings.json:/app/settings.json:ro
+      # Read by the app itself, so a $ in a password stays as typed. A missing file must stop the start.
+      - type: bind
+        source: ./.env
+        target: /app/.env
+        read_only: true
+        bind:
+          create_host_path: false

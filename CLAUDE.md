@@ -10,6 +10,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 - Install: `python -m pip install -r requirements.txt`
 - Start (opens http://localhost:8000): `python app.py`
+- Start in Docker: `docker compose up -d --build`. It uses the same `data/`, so stop `python app.py` first. A new Python file must be added to `Dockerfile` and `.dockerignore`.
 - All tests: `python -m unittest`
 - One test: `python -m unittest test_app.AppTest.test_review_survives_reopening`
 

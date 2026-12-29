@@ -53,6 +53,17 @@ Restart the app after you change `.env` or `settings.json`.
 
 If the app or the laptop stops, start it again the same way. Sent reviews are kept, and unfinished speech to text continues.
 
+### With Docker instead
+
+Docker Desktop replaces Python and setup step 2. Do the other setup steps first: `.env` must exist.
+
+- Start: run `docker compose up -d --build` in the project folder, then open http://localhost:8000 yourself.
+- Stop: `docker compose down`. The reviews stay in the `data` folder.
+- After you change `.env` or `settings.json`: `docker compose up -d --force-recreate`.
+- Messages, such as a refused key: `docker compose logs`.
+
+Both ways use the same `data` folder, so never run them at the same time. Stop one before you start the other. Days are counted in Nepal time; change `TZ` in `compose.yaml` for another place.
+
 | Page | Address |
 |---|---|
 | Booth, for visitors | http://localhost:8000 |
@@ -107,11 +118,11 @@ To restore: stop the app, rename the current `data` folder to `data-old`, copy t
 |---|---|
 | "The microphone is blocked" | Allow the microphone in the browser's address bar, then try again |
 | "We can't hear you" | Hold the microphone closer, or choose the right one in Windows sound settings |
-| Reviews stay on "Waiting for speech to text" | Check the internet, then look in the PowerShell window. It says if the ElevenLabs key is missing or refused, or the credit is used up. The app tries again every minute |
+| Reviews stay on "Waiting for speech to text" | Check the internet, then look in the PowerShell window, or in `docker compose logs`. It says if the ElevenLabs key is missing or refused, or the credit is used up. The app tries again every minute |
 | "Gemini did not accept the API key" | Create a new key, put it in `.env`, and restart the app |
 | "The Gemini limit is reached" | Wait a minute. A free key also has a daily limit, so try the next day or turn on billing |
 | "The Gemini account has no credit left" | Add credit in Google AI Studio |
-| "The app is not running" | Run `python app.py` again |
+| "The app is not running" | Run `python app.py` again, or `docker compose up -d` with Docker |
 
 ## For developers
 
