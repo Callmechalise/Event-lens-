@@ -2,7 +2,7 @@ import json
 import re
 from collections import Counter
 
-import anthropic
+import openai
 from pydantic import BaseModel, ValidationError
 
 READING = """The user message holds every visitor review as JSON. Reviews are speech turned into text by a \
@@ -166,32 +166,33 @@ def answer_question(settings, reviews, question, client=None):
 
 def ask(system, content, output_format, client=None):
     try:
-        client = client or anthropic.Anthropic()
-        with client.beta.messages.stream(
-            model="claude-opus-5-6",
-            max_tokens=64000,
-            betas=["server-side-fallback-2026-07-01"],
-            fallbacks="default",
-            output_config={"effort": "medium"},
-            system=system,
-            messages=[{"role": "user", "content": content}],
-            output_format=output_format,
-        ) as stream:
-            message = stream.get_final_message()
-    except TypeError as e:
-        if "authentication" not in str(e):
-            raise
-        raise ReportError("No Claude API key is set. Add ANTHROPIC_API_KEY to the .env file, then restart the app.") from e
-    except (anthropic.AuthenticationError, anthropic.PermissionDeniedError) as e:
-        raise ReportError("Claude did not accept the API key. Check ANTHROPIC_API_KEY in the .env file, then restart the app.") from e
-    except anthropic.RateLimitError as e:
-        raise ReportError("Claude is receiving too many requests. Wait a minute, then try again.") from e
-    except anthropic.APIStatusError as e:
-        raise ReportError(f"Claude returned an error: {e.message}") from e
-    except anthropic.APIConnectionError as e:
-        raise ReportError("Could not reach Claude. Check the internet connection, then try again.") from e
+        client = client or openai.OpenAI()
+        response = client.responses.parse(
+            model="gpt-6.2-sol",
+            max_output_tokens=64000,
+            reasoning={"effort": "medium"},
+            store=False,
+            instructions=system,
+            input=content,
+            text_format=output_format,
+        )
+    except (openai.AuthenticationError, openai.PermissionDeniedError) as e:
+        raise ReportError(
+            "OpenAI did not accept the API key. Check OPENAI_API_KEY in the .env file, then restart the app."
+        ) from e
+    except openai.RateLimitError as e:
+        if e.code == "insufficient_quota":
+            raise ReportError("The OpenAI account has no credit left. Add credit, then try again.") from e
+        raise ReportError("OpenAI is receiving too many requests. Wait a minute, then try again.") from e
+    except openai.APIStatusError as e:
+        raise ReportError(f"OpenAI returned an error: {e.message}") from e
+    except openai.APIConnectionError as e:
+        raise ReportError("Could not reach OpenAI. Check the internet connection, then try again.") from e
     except ValidationError as e:
-        raise ReportError("Claude's answer was incomplete. Please try again.") from e
-    if message.stop_reason != "end_turn" or message.parsed_output is None:
-        raise ReportError(f"Claude did not finish the answer ({message.stop_reason}). Please try again.")
-    return message.parsed_output
+        raise ReportError("The AI's answer was incomplete. Please try again.") from e
+    except openai.OpenAIError as e:
+        # The SDK raises its base error when no key is set.
+        raise ReportError("No OpenAI API key is set. Add OPENAI_API_KEY to the .env file, then restart the app.") from e
+    if response.status != "completed" or response.output_parsed is None:
+        raise ReportError("The AI did not finish the answer. Please try again.")
+    return response.output_parsed

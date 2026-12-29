@@ -97,10 +97,18 @@ def whisper():
 
 
 def transcribe(path):
+    """Return the text and the review's new status."""
     segments, _ = whisper().transcribe(
         str(path), language="en", vad_filter=True, hotwords=", ".join(SETTINGS["activities"])
     )
-    return " ".join(segment.text.strip() for segment in segments)
+    segments = list(segments)
+    text = " ".join(segment.text.strip() for segment in segments)
+    if not text:
+        return "", "silent"
+    # Whisper invents fluent sentences from noise. A temperature above 0 means its first reading failed.
+    # shortcut: -0.8 comes from a few recordings on one laptop, check it again with the noisy hall recordings
+    unclear = any(segment.temperature > 0 or segment.avg_logprob < -0.8 for segment in segments)
+    return text, "unclear" if unclear else "done"
 
 
 def transcribe_pending(stop):
@@ -110,8 +118,7 @@ def transcribe_pending(stop):
         if not row:
             return
         try:
-            text = transcribe(DATA / "audio" / row["audio_file"])
-            status = "done" if text else "silent"
+            text, status = transcribe(DATA / "audio" / row["audio_file"])
         except Exception:
             log.exception("Could not transcribe review %s", row["id"])
             text, status = None, "failed"
@@ -314,7 +321,7 @@ def cited_reviews(con, points):
 
 @app.exception_handler(ReportError)
 def report_failed(request, error):
-    log.error("Claude request failed: %s", error)
+    log.error("AI request failed: %s", error)
     return JSONResponse({"detail": str(error)}, 502)
 
 

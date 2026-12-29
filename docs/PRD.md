@@ -117,7 +117,7 @@ Paper and online forms get few, short answers. People say more when they talk, b
 Microphone -> Booth page -> Audio saved on laptop -> Whisper (speech to text)
                                                            |
                                                            v
-              Report and answers <- Claude <- All review texts in a database
+              Report and answers <- OpenAI <- All review texts in a database
 ```
 
 | Part | Choice | Why |
@@ -125,7 +125,7 @@ Microphone -> Booth page -> Audio saved on laptop -> Whisper (speech to text)
 | App | Python with FastAPI, opened in a browser | One laptop, simple to run |
 | Speech to text | Whisper, run on the laptop | Free, works offline, audio stays on the laptop |
 | Storage | SQLite and audio files | No server needed |
-| Summary and questions | Claude | Can read all the reviews in one go |
+| Summary and questions | OpenAI | Can read all the reviews in one go |
 
 ### Why not RAG?
 
@@ -135,7 +135,7 @@ The app calculates counts and percentages itself, because AI can miscount.
 
 ## 8. Other requirements
 
-- **Privacy:** audio and the name field stay on the laptop. Review text, activity, rating and date go to Claude for the report. A name spoken aloud is part of the review text.
+- **Privacy:** audio and the name field stay on the laptop. Review text, activity, rating and date go to OpenAI for the report. A name spoken aloud is part of the review text.
 - **Reliability:** recording and speech to text work without internet after setup.
 - **Safety:** instructions spoken in a review are treated as feedback, not as commands.
 - **Cost:** speech to text is free. A report and some questions on 300 reviews should cost around US$1 *(estimate)*.
@@ -167,7 +167,7 @@ The app calculates counts and percentages itself, because AI can miscount.
 
 - [ ] 10 people record a review without help
 - [ ] At least 8 of 10 transcripts keep the speaker's meaning
-- [ ] Restarting the app loses no reviews
+- [x] Restarting the app loses no reviews
 - [ ] A report on test reviews matches what a person reading them would say
 - [ ] The report prints cleanly
 

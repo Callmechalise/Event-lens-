@@ -135,7 +135,7 @@ async function load() {
   if (!r) return;
   $("title").textContent = `${settings.event_name}: visitor feedback report`;
   $("about").textContent = `Made by AI on ${date(r.created_at, { dateStyle: "long", timeStyle: "short" })} from ${plural(r.used, "review")}.`
-    + (r.left_out ? ` ${plural(r.left_out, "review")} without text left out.` : "");
+    + (r.left_out ? ` ${plural(r.left_out, "review")} without clear text left out.` : "");
   const c = r.content;
   for (const id of ["overall", "went_well", "to_improve", "suggestions", "quotes", "activities", "day_changes", "reviews"]) $(id).replaceChildren();
   for (const p of c.overall) addPoint($("overall"), "p", p, r.reviews);

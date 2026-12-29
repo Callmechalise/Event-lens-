@@ -11,7 +11,7 @@
   audio { width: 100%; margin: .5rem 0; }
   textarea { font: inherit; width: 100%; box-sizing: border-box; min-height: 4.5rem; field-sizing: content; }
   button { font: inherit; padding: .4rem 1rem; margin: .5rem .3rem 0 0; }
-  .failed .status, #error { color: #b3261e; font-weight: 600; }
+  .failed .status, .unclear .status, #error { color: #b3261e; font-weight: 600; }
   :focus-visible { outline: 3px solid #f9ab00; outline-offset: 2px; }
 </style>
 </head>
@@ -36,7 +36,8 @@
 
 <script>
 const $ = id => document.getElementById(id);
-const STATUS = { pending: "Waiting for speech to text", failed: "Speech to text failed", silent: "No speech heard. Left out of the report." };
+const STATUS = { pending: "Waiting for speech to text", failed: "Speech to text failed", silent: "No speech heard. Left out of the report.",
+  unclear: "Unclear speech, left out of the report. The text may be invented. Listen, correct it, then save it to include it." };
 const cards = new Map();
 
 async function call(method, path, body) {
@@ -65,7 +66,7 @@ function addCard(id) {
   const path = `/api/reviews/${id}`;
   el.querySelector("audio").src = `${path}/audio`;
   card.text.setAttribute("aria-label", `Text of review ${id}`);
-  card.text.oninput = () => card.save.disabled = card.text.value === card.saved;
+  card.text.oninput = () => card.save.disabled = card.text.value === card.saved && !card.unclear;
   card.save.onclick = () => act(async () => {
     const text = card.text.value;
     await call("PUT", path, { text });
@@ -101,7 +102,8 @@ async function refresh() {
     // Leave the box alone while the organiser has unsaved changes in it.
     if (card.text.value === card.saved && card.saved !== text) card.text.value = text;
     card.saved = text;
-    card.save.disabled = card.text.value === card.saved;
+    card.unclear = r.status === "unclear";
+    card.save.disabled = card.text.value === card.saved && !card.unclear;
   }
 }
 

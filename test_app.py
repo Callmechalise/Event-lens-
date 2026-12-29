@@ -6,6 +6,7 @@ import time
 import unittest
 import wave
 from pathlib import Path
+from types import SimpleNamespace
 from unittest.mock import patch
 from uuid import uuid4
 
@@ -13,6 +14,8 @@ from fastapi.testclient import TestClient
 from faster_whisper import decode_audio
 
 import app
+
+REAL_TRANSCRIBE = app.transcribe
 
 
 class AppTest(unittest.TestCase):
@@ -24,7 +27,7 @@ class AppTest(unittest.TestCase):
         app.DATA = Path(tmp.name)
         self.enterContext(patch.object(app, "PASSWORD", ""))
         self.enterContext(patch.object(app, "whisper"))
-        self.transcribe = self.enterContext(patch.object(app, "transcribe", return_value="hello"))
+        self.transcribe = self.enterContext(patch.object(app, "transcribe", return_value=("hello", "done")))
         self.client = self.enterContext(TestClient(app.app, raise_server_exceptions=False))
 
     def send(self, key=None, activity="The fest overall", audio=b"sound", **extra):
@@ -74,7 +77,7 @@ class AppTest(unittest.TestCase):
         self.assertEqual(app.load_settings(path)["activities"], ["The fest overall", "Chess"])
 
     def test_one_bad_file_does_not_stop_the_queue(self):
-        self.transcribe.side_effect = [ValueError("bad audio"), "fine"]
+        self.transcribe.side_effect = [ValueError("bad audio"), ("fine", "done")]
         with self.assertLogs("uvicorn.error"):
             self.send()
             self.send()
@@ -107,7 +110,7 @@ class AppTest(unittest.TestCase):
     def test_correction_is_not_overwritten_by_transcription(self):
         def correct_meanwhile(path):
             self.assertEqual(self.client.put("/api/reviews/1", json={"text": " typed "}).status_code, 200)
-            return "heard"
+            return "heard", "done"
 
         self.transcribe.side_effect = correct_meanwhile
         self.send()
@@ -164,11 +167,32 @@ class AppTest(unittest.TestCase):
         self.assertEqual([(r["rating"], r["name"]) for r in self.rows()], [(None, None), (4, "Asha")])
 
     def test_silent_recording_is_kept_but_left_out_of_report(self):
-        self.transcribe.return_value = ""
+        self.transcribe.return_value = ("", "silent")
         self.send()
         self.wait_for("silent")
         self.assertEqual(self.client.get("/api/reviews/1/audio").status_code, 200)
         self.assertEqual(self.client.post("/api/report").status_code, 409)
+
+    def test_unclear_review_joins_the_report_only_after_a_person_saves_it(self):
+        self.transcribe.return_value = ("Thank you for watching!", "unclear")
+        self.send()
+        self.wait_for("unclear")
+        self.assertEqual(self.client.post("/api/report").status_code, 409)
+        self.client.put("/api/reviews/1", json={"text": "Thank you for watching!"})
+        self.wait_for("done")
+
+    def test_transcribe_status(self):
+        def segment(text, logprob=-0.3, temperature=0.0):
+            return SimpleNamespace(text=text, avg_logprob=logprob, temperature=temperature)
+
+        for segments, expected in [
+            ([], ("", "silent")),
+            ([segment(" Good."), segment(" Fun.")], ("Good. Fun.", "done")),
+            ([segment(" Good."), segment(" Bye", temperature=0.2)], ("Good. Bye", "unclear")),
+            ([segment(" Bye", logprob=-0.9)], ("Bye", "unclear")),
+        ]:
+            app.whisper.return_value.transcribe.return_value = (iter(segments), None)
+            self.assertEqual(REAL_TRANSCRIBE("x"), expected)
 
     def test_stats(self):
         self.assertEqual(self.client.get("/api/stats").json(), {"total": 0, "average_rating": None, "days": []})
@@ -182,7 +206,7 @@ class AppTest(unittest.TestCase):
         self.assertEqual(self.client.get("/api/stats").json(), {"total": 3, "average_rating": 3.5, "days": days})
 
     def test_csv_has_all_reviews_and_no_formulas(self):
-        self.transcribe.side_effect = ['=HYPERLINK("x")', 'said "hi", caf\u00e9\nbye']
+        self.transcribe.side_effect = [('=HYPERLINK("x")', "done"), ('said "hi", caf\u00e9\nbye', "done")]
         self.send(name="@SUM(A1)")
         self.send()
         self.wait_for("done", "done")

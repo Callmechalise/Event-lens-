@@ -1,6 +1,6 @@
 # Tracker
 
-**Next:** P5.1 **(you)**. P5.3 and P8.5 are built; run their checks with the real Claude once P5.1 is done. Then P6.
+**Next:** P5.1 **(you)**: the key in `.env` was refused by OpenAI. P5.3 and P8.5 are built; run their checks with the real OpenAI once P5.1 is done. Then P6.
 
 Details and the "done when" check for each item are in `plan.md`, under the same ID. Tick an item only after its check passes. Items marked **(you)** need a person.
 
@@ -34,7 +34,7 @@ Details and the "done when" check for each item are in `plan.md`, under the same
 
 ## P5 AI report
 
-- [ ] P5.1 **(you)** Claude API key
+- [ ] P5.1 **(you)** OpenAI API key
 - [x] P5.2 Send all reviews safely in one request
 - [ ] P5.3 Explanation, good points and improvements, linked to reviews (F16, F17)
 - [x] P5.4 Save the report and handle failures (F16)

@@ -1,8 +1,10 @@
 import json
+import os
 import unittest
+from unittest.mock import patch
 
-import anthropic
-import httpx2
+import httpx2 as httpx
+import openai
 
 import report
 
@@ -28,48 +30,31 @@ def answer(**sections):
     return json.dumps(empty | {"moods": {"positive": [], "mixed": [], "negative": []}} | sections)
 
 
-class DroppedStream(httpx2.SyncByteStream):
-    def __init__(self, start):
-        self.start = start
-
-    def __iter__(self):
-        yield self.start
-        raise httpx2.ReadError("connection lost")
-
-
 class ReportTest(unittest.TestCase):
     """Runs the real SDK against a fake server, so the checks see the bytes that would leave the laptop."""
 
-    def client(self, text="", stop_reason="end_turn", status=200, error=None, drop=False):
+    def client(self, text="", state="completed", status=200, error=None, code="x", refusal=False):
         def reply(request):
             self.sent = request.content.decode()
             if error:
                 raise error
             if status != 200:
-                return httpx2.Response(status, json={"type": "error", "error": {"type": "x", "message": "low credit"}})
-            usage = {"input_tokens": 1, "output_tokens": 1}
-            events = [
-                {"type": "message_start", "message": {
-                    "id": "m", "type": "message", "role": "assistant", "model": "claude-opus-5-6", "content": [],
-                    "stop_reason": None, "stop_sequence": None, "usage": usage}},
-                {"type": "content_block_start", "index": 0, "content_block": {"type": "text", "text": ""}},
-                {"type": "content_block_delta", "index": 0, "delta": {"type": "text_delta", "text": text}},
-                {"type": "content_block_stop", "index": 0},
-                {"type": "message_delta", "delta": {"stop_reason": stop_reason, "stop_sequence": None}, "usage": usage},
-                {"type": "message_stop"},
-            ]
-            body = "".join(f"event: {e['type']}\ndata: {json.dumps(e)}\n\n" for e in events)
-            headers = {"content-type": "text/event-stream"}
-            if drop:
-                return httpx2.Response(200, stream=DroppedStream(body[:300].encode()), headers=headers)
-            return httpx2.Response(200, text=body, headers=headers)
+                return httpx.Response(status, json={"error": {"message": "bad request", "type": "x", "code": code}})
+            part = {"type": "output_text", "text": text, "annotations": []}
+            if refusal:
+                part = {"type": "refusal", "refusal": "no"}
+            message = {"id": "m", "type": "message", "role": "assistant", "status": state, "content": [part]}
+            return httpx.Response(200, json={
+                "id": "r", "object": "response", "created_at": 0, "model": "x", "status": state, "output": [message],
+                "parallel_tool_calls": False, "tool_choice": "auto", "tools": [],
+            })
 
-        http = anthropic.DefaultHttpxClient(transport=httpx2.MockTransport(reply))
-        return anthropic.Anthropic(api_key="test", http_client=http, max_retries=0)
+        http = openai.DefaultHttpxClient(transport=httpx.MockTransport(reply))
+        return openai.OpenAI(api_key="test", http_client=http, max_retries=0)
 
     def test_all_reviews_go_in_one_request_without_name_or_audio(self):
         report.make_report(SETTINGS, REVIEWS, self.client(answer(overall=[point(1, 2)])))
-        content = json.loads(self.sent)["messages"][0]["content"]
+        content = json.loads(self.sent)["input"]
         sent = json.loads(content.split("\n", 1)[1])
         self.assertEqual([set(r) for r in sent], [{"id", "activity", "rating", "date", "text"}] * 2)
         self.assertNotIn("SECRET", self.sent)
@@ -120,25 +105,30 @@ class ReportTest(unittest.TestCase):
     def test_questions(self):
         yes = json.dumps({"answered": True, "points": [point(2, 99)]})
         self.assertEqual(report.answer_question(SETTINGS, REVIEWS, "Food?", self.client(yes)), [point(2)])
-        self.assertTrue(json.loads(self.sent)["messages"][0]["content"].endswith("Food?"))
+        self.assertTrue(json.loads(self.sent)["input"].endswith("Food?"))
         no = json.dumps({"answered": False, "points": [point(1)]})
         self.assertEqual(report.answer_question(SETTINGS, REVIEWS, "Rain?", self.client(no)), [])
 
     def test_failures_become_clear_messages(self):
         empty = answer()
         for expected, client in [
-            ("internet", self.client(error=httpx2.ConnectError("off"))),
-            ("API key", self.client(status=401)),
-            ("low credit", self.client(status=400)),
-            ("try again", self.client(status=429)),
-            ("incomplete", self.client('{"overall": [', "max_tokens")),
-            ("incomplete", self.client("", "refusal")),
-            ("did not finish", self.client(empty, "refusal")),
+            ("internet", self.client(error=httpx.ConnectError("off"))),
+            ("internet", self.client(error=httpx.ReadError("connection lost"))),
+            ("did not accept the API key", self.client(status=401)),
+            ("bad request", self.client(status=400)),
+            ("Wait a minute", self.client(status=429)),
+            ("no credit", self.client(status=429, code="insufficient_quota")),
+            ("incomplete", self.client('{"overall": [', "incomplete")),
+            ("did not finish", self.client(empty, "incomplete")),
+            ("did not finish", self.client(refusal=True)),
             ("without links", self.client(empty)),
-            ("internet", self.client(empty, drop=True)),
         ]:
             with self.subTest(expected), self.assertRaisesRegex(report.ReportError, expected):
                 report.make_report(SETTINGS, REVIEWS, client)
+
+    def test_missing_key(self):
+        with patch.dict(os.environ, clear=True), self.assertRaisesRegex(report.ReportError, "No OpenAI API key"):
+            report.make_report(SETTINGS, REVIEWS)
 
 
 if __name__ == "__main__":

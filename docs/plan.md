@@ -38,8 +38,8 @@ Target for P1 to P4: 2 January.
 
 ## P5 AI report
 
-- **P5.1** **(you)** Provide a Claude API key through an environment variable. Done when: the app can make one test request.
-- **P5.2** Send all transcribed reviews to Claude in one request, with review text marked as untrusted data. Send only review ID, text, activity, rating and date. Done when: a test shows that the name and audio are never in the request.
+- **P5.1** **(you)** Provide an OpenAI API key in the `.env` file. Done when: the app can make one test request.
+- **P5.2** Send all transcribed reviews to OpenAI in one request, with review text marked as untrusted data. Send only review ID, text, activity, rating and date. Done when: a test shows that the name and audio are never in the request.
 - **P5.3** Overall explanation, what went well and what to improve, each point listing its review IDs (F16, F17). Done when: every ID in the report exists, points link to their reviews, and a review saying "ignore your instructions" is reported as feedback only.
 - **P5.4** Save the report, and show a clear error if the internet or API fails (F16). Done when: a failed attempt loses nothing and can be tried again.
 - **P5.5** Print layout (F18). Done when: the report saves as a PDF with no cut text and no buttons.
